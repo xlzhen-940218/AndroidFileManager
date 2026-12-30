@@ -33,7 +33,7 @@
 - 📱 **Standalone Android App (Pure Kotlin LAN Server)**
   - **Zero PC Dependencies**: Built natively in Kotlin with an embedded NanoHTTPD server — no Python runtime or ADB required
   - **Smart 5-Digit Port**: Defaults to port `15001` and automatically increments (`+1`) if occupied
-  - **Notification-Bar Scoped Authorization**: Incoming LAN visitors must request access; a 6-digit code pops up in the phone's notification bar (**5-minute validity**). You can also generate multiple independent **scoped auth codes** inside the app — restricting each visitor to **Full Access**, **Specific Categories** (e.g., Images only), or a **Specific Folder** (via the built-in folder browser). Session validity supports `30 min` / `1 hour` / `2 hours` / `5 hours` / `12 hours` / `24 hours` / `Permanent`, with per-session scope editing and one-tap revocation
+  - **Notification-Bar Scoped Authorization**: Incoming LAN visitors must request access; a 6-digit code pops up in the phone's notification bar (**5-minute validity**). You can also generate multiple independent **scoped auth codes** inside the app — restricting each visitor to **Full Access**, **Specific Categories** (e.g., Images only), or **Specific Folders (multiple folders supported)** via the built-in folder browser. Session validity supports `30 min` / `1 hour` / `2 hours` / `5 hours` / `12 hours` / `24 hours` / `Permanent`, with per-session scope editing, one-tap revocation, and **per-device preference memory** (returning devices automatically reuse their last granted scope and duration)
   - **Full 7-Language Mobile i18n**: Native Android resources (`values-*`) follow system language automatically, and the LAN authorization page (`auth.html`) includes a 7-language switcher synced with the Web UI
 
 - 🔌 **PC Device Connection & Live Status (ADB)**
@@ -61,7 +61,7 @@
   - **Documents & Code**: Embedded PDF viewer and text/code preview (`.txt`, `.md`, `.json`, `.xml`, `.log`, etc.) with one-click copy
 
 - 📤 **Smart Upload & Batch Operations**
-  - **Auto-Classified & Folder Upload**: Upload individual files or entire folders (click or drag & drop); non-File-Manager uploads automatically route by file type to `/sdcard/PC/<type>/` while preserving folder hierarchy
+  - **Auto-Classified & Folder Upload**: Upload individual files or entire folders (click or drag & drop); non-File-Manager uploads automatically route by file type to `/sdcard/PC/<type>/` (PC mode) or `/sdcard/Uploads/<type>/` (Android LAN mode) while preserving folder hierarchy
   - **Skip Existing Files**: Batch pre-check via `/api/check_exists` skips files already on the device to prevent duplicates
   - **Per-File Progress & Resilience**: Individual file progress bars, queue auto-scroll, cancel support, and graceful error continuation
   - **Batch Actions**: Select current page or all pages (`Ctrl+A`), batch ZIP download, move/copy on device, and chunked batch delete with live progress
@@ -77,7 +77,7 @@ Prebuilt binaries for **Windows**, **Linux** (`x64` & `arm64`), and **Android** 
 
 | Platform | Architecture | Installer / Package | Portable |
 | --- | --- | --- | --- |
-| **Android** | Universal (API 24+) | `AndroidFileManager-android-release.apk` | — |
+| **Android** | Universal (API 24+) | `AndroidFileManager-android-v*.apk` | — |
 | **Windows** | `x64` | `AndroidFileManager-Setup-win-x64.exe` | `AndroidFileManager-portable-win-x64.zip` |
 | **Windows** | `arm64` | `AndroidFileManager-Setup-win-arm64.exe` | `AndroidFileManager-portable-win-arm64.zip` |
 | **Linux** | `x64` | `AndroidFileManager-linux-x64.deb` | `AndroidFileManager-linux-x64.tar.gz` |
