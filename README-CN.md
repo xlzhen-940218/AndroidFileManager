@@ -1,0 +1,127 @@
+# Android 文件管理器
+
+[English](README.md) | [简体中文](README-CN.md)
+
+## 🧩 项目简介
+
+**Android 文件管理器** 是一款基于 Web 与桌面托盘的安卓设备文件浏览与管理工具。后端同时提供 **Python (Flask)** 与 **Node.js (Express)** 两套完整实现，通过 **ADB (Android Debug Bridge)** 与安卓设备通信，结合 **FFmpeg** 生成图片与视频缩略图，提供现代化的文件管理、多格式预览与批量传输体验。
+
+---
+
+## ✨ 核心功能
+
+- 🔌 **设备连接与实时状态**
+  - 自动扫描 ADB 设备，支持**多设备切换**、未授权（`unauthorized`）提醒及 USB 调试连接指引
+  - 实时展示设备品牌型号、Android 版本、存储空间占用、电池电量与充电状态
+  - 支持手机屏幕实时截图预览与手动刷新
+
+- 🗂️ **分类浏览与全盘文件管理**
+  - **媒体与分类**：图片、视频、音频、文档、安装包（APK）、压缩包
+  - **文件管理**：内部存储全目录浏览、面包屑路径导航、新建文件夹
+
+- 🎨 **现代化界面与七国语言支持**
+  - **内置 7 国语言**：简体中文、English、日本語、한국어、Français、Deutsch、Español（自动识别浏览器语言并记忆选择）
+  - **浅色 / 深色主题**切换、**宫格 / 列表视图**、按**时间 / 名称 / 大小**升降序排列与实时搜索（快捷键 `/`）
+  - 右键上下文菜单、多选批量下载 / 批量删除、自定义本地缓存与导出目录
+
+- 👁️ **多格式内联预览与灯箱**
+  - **图片**：高清预览 + 全屏灯箱浏览（支持 `←` / `→` 切换、`Esc` 关闭）
+  - **视频 / 音频**：支持 HTTP Range 断点流式播放，显示时长，关闭预览自动停止播放
+  - **文档与文本**：支持 PDF 内嵌预览，以及 `.txt` / `.md` / `.json` / `.xml` / `.log` / 常见代码文件的文本预览与一键复制
+
+- 📤 **拖拽上传与队列管理**
+  - 支持将文件直接拖拽到浏览器窗口任意位置或上传弹窗中
+  - 支持多文件队列管理、实时上传进度条，并自动触发 Android 媒体库刷新
+
+- 🖥️ **桌面托盘模式**
+  - 双击安装包启动后自动驻留**系统托盘（Tray）**，无黑框后台运行并自动打开浏览器进入文件管理页
+  - 托盘菜单支持快速打开文件管理页、设备连接页、本地缓存目录及重启 ADB 服务
+
+---
+
+## 📦 下载安装
+
+前往 GitHub **Releases** 页面下载对应平台与架构的安装包（支持 `x64` 与 `arm64`）：
+
+| 平台 | 架构 | 安装包 | 便携版 |
+| --- | --- | --- | --- |
+| **Windows** | `x64` | `AndroidFileManager-Setup-win-x64.exe` | `AndroidFileManager-portable-win-x64.zip` |
+| **Windows** | `arm64` | `AndroidFileManager-Setup-win-arm64.exe` | `AndroidFileManager-portable-win-arm64.zip` |
+| **Linux** | `x64` | `AndroidFileManager-linux-x64.deb` | `AndroidFileManager-linux-x64.tar.gz` |
+| **Linux** | `arm64` | `AndroidFileManager-linux-arm64.deb` | `AndroidFileManager-linux-arm64.tar.gz` |
+
+- **Windows**：下载 `.exe` 安装包完成安装后双击启动，或解压 `.zip` 运行 `AndroidFileManager.exe`；程序会自动缩小至右下角系统托盘并打开浏览器。
+- **Linux (.deb)**：
+  ```bash
+  sudo apt install ./AndroidFileManager-linux-x64.deb
+  ```
+- **Linux (.tar.gz)**：解压后运行 `./install.sh` 即可注册桌面快捷方式与命令 `android-file-manager`。
+
+> 💡 使用前请确保手机已开启 **USB 调试** 并通过数据线连接电脑；首次运行若系统未安装 `adb` 或 `ffmpeg`，后端会尝试自动引导安装。
+
+---
+
+## 🔧 本地开发与源码运行
+
+### 1. 环境准备
+- 已连接开启 USB 调试的 Android 设备（可用 `adb devices` 验证）
+- **ADB** (`platform-tools`) 与 **FFmpeg**
+
+### 2. Python 启动方式（推荐）
+
+```bash
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+
+# 启动 Web 服务 (http://localhost:5001)
+python main.py
+
+# 或以系统托盘桌面模式启动（自动打开浏览器）
+python tray_app.py
+```
+
+### 3. Node.js 启动方式
+
+```bash
+npm install
+node main.js
+```
+
+启动后在浏览器访问：`http://localhost:5001/`
+
+---
+
+## 🚀 自动构建与发布
+
+项目已配置 GitHub Actions 工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml)，基于 `windows-latest`、`windows-11-arm`、`ubuntu-24.04`、`ubuntu-24.04-arm` 原生构建并自动发布至 GitHub Releases：
+
+- **Tag 触发**：
+  ```bash
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+- **手动触发**：在 GitHub 仓库 `Actions → Build and Release → Run workflow` 中输入版本号即可构建并发布。
+
+---
+
+## 🛠️ 技术栈
+
+| 模块 | 技术选型 |
+| --- | --- |
+| **前端** | 原生 HTML5 / CSS3 (浅色 & 深色主题变量) / Vanilla JS (七国语言 i18n) |
+| **后端** | Python + Flask (`main.py`) / Node.js + Express (`main.js`) |
+| **桌面托盘** | `pystray` + `Pillow` + `Werkzeug` (`tray_app.py`) |
+| **设备与媒体** | ADB (Android Debug Bridge) · FFmpeg |
+| **打包发布** | PyInstaller · Inno Setup (Win) · `dpkg-deb` (Linux) · GitHub Actions |
+
+---
+
+## 📜 License
+
+[MIT License](LICENSE)

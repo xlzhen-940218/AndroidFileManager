@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const i18n = {
         'zh-CN': {
+            page_title: 'Android 文件管理器 · 连接设备',
             app_name: 'Android 文件管理器',
             app_subtitle: 'ADB 高速设备管理工作台',
             refresh: '刷新',
@@ -23,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
             storage_detail: (used, total, avail) => `已用 ${used}/${total} GB · 可用 ${avail} GB`,
         },
         'en': {
+            page_title: 'Android File Manager · Connect Device',
             app_name: 'Android File Manager',
             app_subtitle: 'ADB High-Speed Device Workbench',
             refresh: 'Refresh',
@@ -42,11 +44,137 @@ document.addEventListener('DOMContentLoaded', () => {
             btn_enter: 'Open File Manager',
             charging: 'Charging',
             discharging: 'On battery',
-            storage_detail: (used, total, avail) => `Used ${used} GB / ${total} GB (${avail} GB free)`,
+            storage_detail: (used, total, avail) => `Used ${used}/${total} GB · ${avail} GB free`,
+        },
+        'ja': {
+            page_title: 'Android ファイルマネージャー · デバイス接続',
+            app_name: 'Android ファイルマネージャー',
+            app_subtitle: 'ADB 高速デバイス管理ワークベンチ',
+            refresh: '更新',
+            waiting_usb: 'USB デバイスの接続を待機中',
+            scanning_devices: 'ADB デバイスをスキャン中...',
+            connected_status: 'デバイス接続済み',
+            unauthorized_status: 'スマホ画面で USB デバッグを許可してください',
+            waiting_connect: 'デバイス接続待機中',
+            select_device: '複数のデバイスが検出されました：',
+            guide_title: 'クイック接続ガイド',
+            guide_step_1: 'USB ケーブルで Android スマホを PC に接続します',
+            guide_step_2: '「設定 → 開発者向けオプション」で USB デバッグを有効にします',
+            guide_step_3: 'スマホのポップアップで「USB デバッグを許可」をタップします',
+            storage: 'ストレージ',
+            battery: 'バッテリー',
+            btn_waiting: 'デバイスを待機中...',
+            btn_enter: 'ファイル管理を開く',
+            charging: '充電中',
+            discharging: 'バッテリー駆動中',
+            storage_detail: (used, total, avail) => `使用済み ${used}/${total} GB · 空き ${avail} GB`,
+        },
+        'ko': {
+            page_title: 'Android 파일 관리자 · 기기 연결',
+            app_name: 'Android 파일 관리자',
+            app_subtitle: 'ADB 고속 기기 관리 워크벤치',
+            refresh: '새로고침',
+            waiting_usb: 'USB 기기 연결 대기 중',
+            scanning_devices: 'ADB 기기 검색 중...',
+            connected_status: '기기 연결됨',
+            unauthorized_status: '휴대폰에서 USB 디버깅을 허용해 주세요',
+            waiting_connect: '기기 연결 대기 중',
+            select_device: '여러 기기가 감지되었습니다:',
+            guide_title: '빠른 연결 가이드',
+            guide_step_1: 'USB 케이블로 Android 휴대폰을 컴퓨터에 연결하세요',
+            guide_step_2: '설정 → 개발자 옵션에서 USB 디버깅을 켜세요',
+            guide_step_3: '휴대폰 팝업에서 "USB 디버깅 허용"을 누르세요',
+            storage: '저장 공간',
+            battery: '배터리',
+            btn_waiting: '기기 연결 대기 중...',
+            btn_enter: '파일 관리자 열기',
+            charging: '충전 중',
+            discharging: '배터리 사용 중',
+            storage_detail: (used, total, avail) => `사용 ${used}/${total} GB · 여유 ${avail} GB`,
+        },
+        'fr': {
+            page_title: 'Gestionnaire de fichiers Android · Connexion',
+            app_name: 'Gestionnaire Android',
+            app_subtitle: 'Gestionnaire ADB haute vitesse',
+            refresh: 'Actualiser',
+            waiting_usb: 'En attente d’un appareil USB',
+            scanning_devices: 'Recherche des appareils ADB...',
+            connected_status: 'Appareil connecté',
+            unauthorized_status: 'Autorisez le débogage USB sur votre téléphone',
+            waiting_connect: 'En attente de connexion',
+            select_device: 'Plusieurs appareils détectés :',
+            guide_title: 'Guide de connexion rapide',
+            guide_step_1: 'Branchez votre téléphone Android à cet ordinateur en USB',
+            guide_step_2: 'Activez le débogage USB dans Paramètres → Options développeur',
+            guide_step_3: 'Appuyez sur « Autoriser le débogage USB » sur votre écran',
+            storage: 'Stockage',
+            battery: 'Batterie',
+            btn_waiting: 'En attente de l’appareil...',
+            btn_enter: 'Ouvrir le gestionnaire',
+            charging: 'En charge',
+            discharging: 'Sur batterie',
+            storage_detail: (used, total, avail) => `Utilisé ${used}/${total} Go · ${avail} Go libres`,
+        },
+        'de': {
+            page_title: 'Android-Dateimanager · Gerät verbinden',
+            app_name: 'Android-Dateimanager',
+            app_subtitle: 'Schnelle ADB-Geräteverwaltung',
+            refresh: 'Aktualisieren',
+            waiting_usb: 'Warten auf USB-Gerät',
+            scanning_devices: 'ADB-Geräte werden gesucht...',
+            connected_status: 'Gerät verbunden',
+            unauthorized_status: 'Bitte USB-Debugging auf dem Handy zulassen',
+            waiting_connect: 'Warten auf Gerät',
+            select_device: 'Mehrere Geräte erkannt:',
+            guide_title: 'Kurzanleitung zur Verbindung',
+            guide_step_1: 'Verbinden Sie Ihr Android-Smartphone per USB mit dem PC',
+            guide_step_2: 'Aktivieren Sie USB-Debugging unter Einstellungen → Entwickleroptionen',
+            guide_step_3: 'Tippen Sie auf dem Handy auf „USB-Debugging zulassen“',
+            storage: 'Speicher',
+            battery: 'Akku',
+            btn_waiting: 'Warten auf Gerät...',
+            btn_enter: 'Dateimanager öffnen',
+            charging: 'Wird geladen',
+            discharging: 'Akkubetrieb',
+            storage_detail: (used, total, avail) => `Belegt ${used}/${total} GB · ${avail} GB frei`,
+        },
+        'es': {
+            page_title: 'Gestor de archivos Android · Conectar',
+            app_name: 'Gestor de archivos Android',
+            app_subtitle: 'Estación ADB de alta velocidad',
+            refresh: 'Actualizar',
+            waiting_usb: 'Esperando dispositivo USB',
+            scanning_devices: 'Buscando dispositivos ADB...',
+            connected_status: 'Dispositivo conectado',
+            unauthorized_status: 'Permita la depuración USB en el teléfono',
+            waiting_connect: 'Esperando conexión',
+            select_device: 'Múltiples dispositivos detectados:',
+            guide_title: 'Guía rápida de conexión',
+            guide_step_1: 'Conecte su teléfono Android a la computadora por USB',
+            guide_step_2: 'Active la depuración USB en Ajustes → Opciones de desarrollador',
+            guide_step_3: 'Toque «Permitir depuración USB» en la pantalla del teléfono',
+            storage: 'Almacenamiento',
+            battery: 'Batería',
+            btn_waiting: 'Esperando dispositivo...',
+            btn_enter: 'Abrir gestor de archivos',
+            charging: 'Cargando',
+            discharging: 'Con batería',
+            storage_detail: (used, total, avail) => `Usado ${used}/${total} GB · ${avail} GB libres`,
         }
     };
 
-    let currentLang = localStorage.getItem('afm_lang') || ((navigator.language || '').startsWith('zh') ? 'zh-CN' : 'en');
+    const SUPPORTED_LANGS = Object.keys(i18n);
+
+    function detectInitialLang() {
+        const saved = localStorage.getItem('afm_lang');
+        if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
+        const nav = (navigator.language || 'en').toLowerCase();
+        if (nav.startsWith('zh')) return 'zh-CN';
+        const prefix = nav.split('-')[0];
+        return SUPPORTED_LANGS.includes(prefix) ? prefix : 'en';
+    }
+
+    let currentLang = detectInitialLang();
     let currentTheme = localStorage.getItem('afm_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 
     const t = (key) => (i18n[currentLang] && i18n[currentLang][key]) || key;
@@ -75,14 +203,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const connectBtn = document.getElementById('connectBtn');
     const connectBtnText = document.getElementById('connectBtnText');
     const refreshBtn = document.getElementById('refreshBtn');
-    const langToggle = document.getElementById('langToggle');
-    const langLabel = document.getElementById('langLabel');
+    const langSelect = document.getElementById('langSelect');
     const themeToggle = document.getElementById('themeToggle');
     const themeIcon = document.getElementById('themeIcon');
 
     let selectedSerial = '';
-    let connectedDevices = [];
     let lastDeviceInfo = null;
+    let lastUnauthorized = false;
 
     function applyTheme() {
         document.documentElement.setAttribute('data-theme', currentTheme);
@@ -92,7 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function applyLanguage() {
         document.documentElement.lang = currentLang;
-        langLabel.textContent = currentLang === 'zh-CN' ? 'EN' : '中文';
+        document.title = t('page_title');
+        if (langSelect) langSelect.value = currentLang;
         document.querySelectorAll('[data-lang]').forEach((el) => {
             const key = el.getAttribute('data-lang');
             if (key && typeof i18n[currentLang][key] === 'string') {
@@ -102,6 +230,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (lastDeviceInfo) {
             renderDeviceInfo(lastDeviceInfo);
         } else {
+            statusText.textContent = lastUnauthorized ? t('unauthorized_status') : t('scanning_devices');
+            deviceName.textContent = t('waiting_connect');
             connectBtnText.textContent = t('btn_waiting');
         }
         localStorage.setItem('afm_lang', currentLang);
@@ -110,6 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function setDisconnectedState(hasUnauthorized = false) {
         selectedSerial = '';
         lastDeviceInfo = null;
+        lastUnauthorized = hasUnauthorized;
         statusBadge.className = 'status-badge scanning';
         statusText.textContent = hasUnauthorized ? t('unauthorized_status') : t('scanning_devices');
         deviceName.textContent = t('waiting_connect');
@@ -240,7 +371,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (data.connected && readyList.length > 0) {
                 const prevSerial = selectedSerial;
-                connectedDevices = readyList;
                 if (!selectedSerial || !readyList.includes(selectedSerial)) {
                     selectedSerial = readyList[0];
                 }
@@ -268,10 +398,12 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshBtn.addEventListener('click', () => checkDevices(true));
     refreshScreenBtn.addEventListener('click', () => loadScreenshot(selectedSerial));
 
-    langToggle.addEventListener('click', () => {
-        currentLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
-        applyLanguage();
-    });
+    if (langSelect) {
+        langSelect.addEventListener('change', (e) => {
+            currentLang = e.target.value;
+            applyLanguage();
+        });
+    }
 
     themeToggle.addEventListener('click', () => {
         currentTheme = currentTheme === 'dark' ? 'light' : 'dark';

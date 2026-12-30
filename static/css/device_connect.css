@@ -174,10 +174,41 @@ body {
 }
 
 .icon-pill:hover,
-.icon-btn:hover {
+.icon-btn:hover,
+.lang-select-wrap:hover {
     border-color: var(--primary);
     color: var(--primary);
     background: var(--surface-subtle);
+}
+
+.lang-select-wrap {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.2s ease;
+}
+
+.lang-select {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+}
+
+.lang-select option {
+    background: var(--surface);
+    color: var(--text);
 }
 
 .icon-pill.spinning i {

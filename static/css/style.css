@@ -575,9 +575,40 @@ html, body {
     to { transform: rotate(360deg); }
 }
 
-.lang-btn {
-    font-size: 12px;
-    font-weight: 700;
+.lang-select-wrap {
+    height: 36px;
+    padding: 0 9px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+}
+
+.lang-select-wrap:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--surface);
+}
+
+.lang-select {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+}
+
+.lang-select option {
+    background: var(--surface);
+    color: var(--text);
 }
 
 .primary-btn,

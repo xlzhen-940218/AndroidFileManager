@@ -1,107 +1,124 @@
-# Android文件管理器 / Android File Manager
+# Android File Manager
 
-## 🧩 项目简介 / Project Overview
+[English](README.md) | [简体中文](README-CN.md)
 
-**Android文件管理器** 是一个基于网页的安卓设备文件浏览和管理工具，前端使用 HTML 编写，后端使用 Python和Nodejs 实现。通过 ADB（Android Debug Bridge）与安卓设备通信，支持图像、音频、视频的缩略图和预览，借助 FFmpeg 生成媒体缩略图，提供简洁直观的文件管理界面。
+## 🧩 Project Overview
 
-**Android File Manager** is a web-based file explorer and manager for Android devices. It uses HTML for the frontend and Python and Nodejs for the backend. The project connects to Android devices via ADB (Android Debug Bridge), provides previews for media files using FFmpeg, and offers a clean interface for managing files.
-![alt text](preview/4AF21A48-C30C-4d44-99EB-42AB2F7944A3.png "preivew gui 1")
-![alt text](preview/30118C61-2AD2-441a-9135-E73843E9445B.png "preivew gui 2")
----
-
-## 🚀 当前功能 / Features
-
-- 📷 **菜单分类 Menu Categories**：
-  - 照片 Photos
-  - 音乐 Music
-  - 视频 Videos
-  - 文档 Documents
-  - 安装包 APKs
-  - 压缩包 Archives
-  - 文件管理 File Manager
-
-- 🔍 **视图切换 View Modes**：
-  - 宫格视图 Grid View
-  - 列表视图 List View
-
-- 👁️ **文件预览 Preview**：
-  - 图片预览 Image thumbnails
-  - 视频预览 Video thumbnails
-  - 音频播放 Audio playback
-
-- 📥 **文件下载 Download Support**：
-  - 支持所有文件格式 All file formats supported
-
-- 🧭 **文件管理管理器 File Navigation**：
-  - 路径导航栏 Path-based navigation
+**Android File Manager** is a modern web-based & system-tray desktop file explorer for Android devices. It provides both **Python (Flask)** and **Node.js (Express)** backends, communicates with Android devices over **ADB (Android Debug Bridge)**, generates media thumbnails with **FFmpeg**, and delivers a responsive UI with multi-format previews and batch file operations.
 
 ---
 
-## 🔧 技术栈 / Tech Stack
+## ✨ Features
 
-| 前端 Frontend | 后端 Backend | 工具 Tools |
-|---------------|---------------|-------------|
-| HTML/CSS/JS   | Python + Flask (Nodejs + express)| ADB, FFmpeg |
+- 🔌 **Device Connection & Live Status**
+  - Automatic ADB device scanning with **multi-device switching**, `unauthorized` prompts, and USB debugging setup guide
+  - Live device brand/model, Android version, storage usage, battery level, and charging status
+  - Real-time device screen capture preview with manual refresh
+
+- 🗂️ **Categories & Full File Explorer**
+  - **Media & Categories**: Images, Videos, Audios, Documents, APKs, Archives
+  - **File Manager**: Full internal storage browsing, breadcrumb navigation, and folder creation
+
+- 🎨 **Modern UI & 7-Language Support**
+  - **7 Built-in Languages**: 简体中文, English, 日本語, 한국어, Français, Deutsch, Español (auto-detected & persisted)
+  - **Light / Dark Theme** toggle, **Grid / List View**, sorting by **Date / Name / Size**, and instant search (shortcut `/`)
+  - Context menu, multi-select batch download / batch delete, and configurable local cache/export directory
+
+- 👁️ **Multi-format Inline Preview & Lightbox**
+  - **Images**: High-resolution preview + full-screen lightbox (`←` / `→` navigation, `Esc` to close)
+  - **Video / Audio**: HTTP Range streaming playback with duration display and auto-stop on drawer close
+  - **Documents & Code**: Embedded PDF viewer and text/code preview (`.txt`, `.md`, `.json`, `.xml`, `.log`, etc.) with one-click copy
+
+- 📤 **Drag & Drop Upload Queue**
+  - Drop files anywhere on the window or inside the upload modal
+  - Multi-file upload queue, overall progress bar, and automatic Android media scanner refresh
+
+- 🖥️ **Desktop System Tray Mode**
+  - Launches silently into the **system tray** without a console window and automatically opens your browser to the file manager
+  - Tray menu for quick access to File Manager, Device Connection, Local Cache Folder, and ADB Server Restart
 
 ---
 
-## 📌 未来计划 / Upcoming Features
+## 📦 Download & Install
 
-- 📤 上传文件 Upload files to device  （已完成/Completed）
-- 🗑️ 删除文件 Delete files  （已完成/Completed）
-- ✏️ 重命名文件 Rename files  （已完成/Completed） 
-- 📄 文档预览 Document preview   （已完成/Completed）
+Prebuilt binaries for **Windows** and **Linux** (`x64` and `arm64`) are available on the GitHub **Releases** page:
 
----
+| Platform | Architecture | Installer | Portable |
+| --- | --- | --- | --- |
+| **Windows** | `x64` | `AndroidFileManager-Setup-win-x64.exe` | `AndroidFileManager-portable-win-x64.zip` |
+| **Windows** | `arm64` | `AndroidFileManager-Setup-win-arm64.exe` | `AndroidFileManager-portable-win-arm64.zip` |
+| **Linux** | `x64` | `AndroidFileManager-linux-x64.deb` | `AndroidFileManager-linux-x64.tar.gz` |
+| **Linux** | `arm64` | `AndroidFileManager-linux-arm64.deb` | `AndroidFileManager-linux-arm64.tar.gz` |
 
-## 📱 使用说明 / Usage
-
-1. **连接安卓设备 Connect Android device via USB**
+- **Windows**: Run the `.exe` installer (or extract the `.zip` and run `AndroidFileManager.exe`). The app minimizes to the system tray and opens the browser automatically.
+- **Linux (.deb)**:
   ```bash
-   adb devices
+  sudo apt install ./AndroidFileManager-linux-x64.deb
   ```
-2. **启动后端服务 Start the backend**
+- **Linux (.tar.gz)**: Extract and run `./install.sh` to register the desktop entry and `android-file-manager` command.
 
-    ***python start***
-    ```bash
-    python -m venv .venv
-    ```
-    ****win activate****
-    ```bash
-    .venv/Scripts/activate
-    ```
-    ****macos/linux activate****
-    ```bash
-    source .venv/bin/activate
-    ```
-    ```bash
-    pip install flask
-    ```
-    ```bash
-    python main.py
-    ```
-    ***or nodejs start***
-    ```bash
-    npm install
-    ```
-    ```bash
-    node main.js
-    ```
-3. **在浏览器访问 Open in browser**
-
-  ```
-  http://localhost:5001/
-  ```
+> 💡 Make sure **USB Debugging** is enabled on your Android device before connecting. If `adb` or `ffmpeg` is missing on first launch, the backend will attempt to guide/install them automatically.
 
 ---
 
-## 💡 开发者说明 / Developer Notes
+## 🔧 Run from Source
 
-* 项目使用 FFmpeg 生成视频和音频缩略图。
-* ADB 被用于远程获取设备目录结构与文件内容。
-* 未来将支持更多高级管理功能，敬请期待。
+### 1. Prerequisites
+- Android device with **USB Debugging** enabled (`adb devices`)
+- **ADB** (`platform-tools`) and **FFmpeg**
 
-This project uses FFmpeg for thumbnail generation and ADB for device file access. More advanced features are under development.
+### 2. Python Backend (Recommended)
+
+```bash
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+
+# Start web server (http://localhost:5001)
+python main.py
+
+# Or start desktop tray launcher (auto-opens browser)
+python tray_app.py
+```
+
+### 3. Node.js Backend
+
+```bash
+npm install
+node main.js
+```
+
+Open `http://localhost:5001/` in your browser.
+
+---
+
+## 🚀 CI/CD Release Workflow
+
+GitHub Actions workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds natively on `windows-latest`, `windows-11-arm`, `ubuntu-24.04`, and `ubuntu-24.04-arm`, then publishes all packages to GitHub Releases:
+
+- **Tag push**:
+  ```bash
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+- **Manual dispatch**: Run `Actions → Build and Release → Run workflow` with a version tag (e.g. `v1.0.0`).
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | HTML5 · CSS3 (Light/Dark tokens) · Vanilla JS (7-language i18n) |
+| **Backend** | Python + Flask (`main.py`) · Node.js + Express (`main.js`) |
+| **Desktop Tray** | `pystray` · `Pillow` · `Werkzeug` (`tray_app.py`) |
+| **Device & Media** | ADB (Android Debug Bridge) · FFmpeg |
+| **Packaging** | PyInstaller · Inno Setup (Win) · `dpkg-deb` (Linux) · GitHub Actions |
 
 ---
 
