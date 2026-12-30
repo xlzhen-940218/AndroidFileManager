@@ -118,16 +118,23 @@ Open `http://localhost:5001/` in your browser.
 
 ---
 
-## 🚀 CI/CD Release Workflow
+## 🚀 CI/CD Release Workflows
 
-GitHub Actions workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds natively on `windows-latest`, `windows-11-arm`, `ubuntu-24.04`, and `ubuntu-24.04-arm`, then publishes all packages to GitHub Releases:
+PC and Android releases are published independently via two GitHub Actions workflows:
 
-- **Tag push**:
+- **PC Desktop (Windows & Linux `x64` / `arm64`)** — [`.github/workflows/release.yml`](.github/workflows/release.yml):
   ```bash
   git tag v1.0.0
   git push origin v1.0.0
   ```
-- **Manual dispatch**: Run `Actions → Build and Release → Run workflow` with a version tag (e.g. `v1.0.0`).
+- **Android Mobile App (Pure Kotlin LAN Server, no Python/ADB required)** — [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml):
+  ```bash
+  git tag android-v1.0.0
+  git push origin android-v1.0.0
+  ```
+  - Runs an embedded Kotlin HTTP server (`0.0.0.0:15001`, auto-incrementing `+1` if occupied) directly on Android over LAN.
+  - LAN visitors must request authorization; a 6-digit code pops up in the phone's notification bar (**1-minute validity**), and post-authorization session duration is configurable inside the app (`15m` / `30m` / `1h` / `3h` / `24h` / `Permanent`).
+- Both workflows also support manual dispatch from **Actions → Run workflow**.
 
 ---
 

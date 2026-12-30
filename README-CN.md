@@ -118,16 +118,23 @@ node main.js
 
 ---
 
-## 🚀 自动构建与发布
+## 🚀 自动构建与发布（PC / 安卓独立发布）
 
-项目已配置 GitHub Actions 工作流 [`.github/workflows/release.yml`](.github/workflows/release.yml)，基于 `windows-latest`、`windows-11-arm`、`ubuntu-24.04`、`ubuntu-24.04-arm` 原生构建并自动发布至 GitHub Releases：
+PC 桌面端与安卓移动端采用两套独立 GitHub Actions 工作流分别发布 Release：
 
-- **Tag 触发**：
+- **PC 桌面端（Windows & Linux `x64` / `arm64`）** — [`.github/workflows/release.yml`](.github/workflows/release.yml)：
   ```bash
   git tag v1.0.0
   git push origin v1.0.0
   ```
-- **手动触发**：在 GitHub 仓库 `Actions → Build and Release → Run workflow` 中输入版本号即可构建并发布。
+- **安卓移动端（纯 Kotlin 原生局域网服务端，无需 Python/ADB）** — [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml)：
+  ```bash
+  git tag android-v1.0.0
+  git push origin android-v1.0.0
+  ```
+  - 在手机端直接运行原生 Kotlin HTTP 服务（默认 5 位数端口 `0.0.0.0:15001`，若端口被占用自动 `+1` 顺延），局域网内任意浏览器即可访问。
+  - 访问需通过**通知栏 6 位授权码**验证（验证码 **1 分钟有效**），验证通过后的授权会话时长可在 App 内自由设置（`15 分钟` / `30 分钟` / `1 小时` / `3 小时` / `24 小时` / `永久`），支持随时一键撤销全部授权。
+- 两套工作流均支持在 GitHub 仓库 **Actions → Run workflow** 中手动触发发布。
 
 ---
 

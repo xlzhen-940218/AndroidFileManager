@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.AndroidFileManager" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#4F46E5</item>
+        <item name="colorPrimaryContainer">#E8E6FF</item>
+        <item name="colorOnPrimaryContainer">#1E1654</item>
+    </style>
+</resources>

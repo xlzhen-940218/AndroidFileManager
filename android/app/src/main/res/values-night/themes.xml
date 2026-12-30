@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.AndroidFileManager" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#D0BCFF</item>
+        <item name="colorOnPrimary">#381E72</item>
+        <item name="colorPrimaryContainer">#4F378B</item>
+        <item name="colorOnPrimaryContainer">#EADDFF</item>
+        <item name="android:statusBarColor">#1C1B1F</item>
+    </style>
+</resources>

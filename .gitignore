@@ -9,4 +9,11 @@
 /build_deb
 /release_artifacts
 /release_stage
+/release_android
+/android/.gradle
+/android/build
+/android/app/build
+/android/local.properties
+/android/app/src/main/assets/web/index.html
+/android/app/src/main/assets/web/static
 *.log

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Android 文件管理器 · 访问授权</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg: #f8f9fc;
+            --surface: #ffffff;
+            --surface-subtle: #f3f4f8;
+            --text: #1c1b1f;
+            --text-secondary: #49454f;
+            --text-muted: #79747e;
+            --border: rgba(28, 27, 31, 0.12);
+            --primary: #4f46e5;
+            --on-primary: #ffffff;
+            --primary-container: #e8e6ff;
+            --on-primary-container: #1e1654;
+            --danger: #b3261e;
+            --success: #146c2e;
+            --md-ease: cubic-bezier(0.2, 0, 0, 1);
+        }
+
+        [data-theme="dark"] {
+            --bg: #141317;
+            --surface: #1C1B1F;
+            --surface-subtle: #25232A;
+            --text: #E6E1E5;
+            --text-secondary: #CAC4D0;
+            --text-muted: #938F99;
+            --border: #49454F;
+            --primary: #D0BCFF;
+            --on-primary: #381E72;
+            --primary-container: #4F378B;
+            --on-primary-container: #EADDFF;
+            --danger: #F2B8B5;
+            --success: #81C995;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .auth-card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 28px;
+            padding: 32px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .auth-head {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 10px;
+        }
+
+        .auth-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 18px;
+            background: var(--primary-container);
+            color: var(--on-primary-container);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .auth-head h1 {
+            font-size: 22px;
+            font-weight: 600;
+        }
+
+        .auth-head p {
+            font-size: 13.5px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .device-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+            font-size: 12.5px;
+            color: var(--text-secondary);
+        }
+
+        .code-input {
+            width: 100%;
+            height: 54px;
+            border-radius: 14px;
+            border: 1.5px solid var(--border);
+            background: var(--surface-subtle);
+            color: var(--text);
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: 0.35em;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.2s var(--md-ease);
+        }
+
+        .code-input:focus {
+            border-color: var(--primary);
+        }
+
+        .btn-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .m3-btn {
+            width: 100%;
+            height: 46px;
+            border-radius: 999px;
+            font-size: 14.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s var(--md-ease);
+            border: none;
+        }
+
+        .m3-btn.filled {
+            background: var(--primary);
+            color: var(--on-primary);
+        }
+
+        .m3-btn.filled:hover:not(:disabled) {
+            filter: brightness(1.06);
+        }
+
+        .m3-btn.tonal {
+            background: var(--primary-container);
+            color: var(--on-primary-container);
+        }
+
+        .m3-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status-msg {
+            font-size: 13px;
+            text-align: center;
+            min-height: 20px;
+            color: var(--text-secondary);
+        }
+
+        .status-msg.error { color: var(--danger); }
+        .status-msg.success { color: var(--success); }
+
+        .countdown-chip {
+            font-size: 12.5px;
+            color: var(--primary);
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="auth-card">
+        <div class="auth-head">
+            <div class="auth-icon"><i class="fas fa-shield-halved"></i></div>
+            <h1 id="title">局域网访问授权</h1>
+            <span class="device-pill" id="devicePill"><i class="fas fa-mobile-screen"></i> <span id="deviceLabel">Android Device</span></span>
+            <p id="subtitle">点击下方按钮后，手机通知栏将弹出 6 位授权码（有效期 1 分钟），输入后即可管理设备文件。</p>
+        </div>
+
+        <input type="text" id="codeInput" class="code-input" maxlength="6" inputmode="numeric" placeholder="000000" autocomplete="one-time-code">
+
+        <div class="countdown-chip" id="countdownText"></div>
+        <div class="status-msg" id="statusMsg"></div>
+
+        <div class="btn-stack">
+            <button id="requestBtn" class="m3-btn tonal" type="button">
+                <i class="fas fa-bell"></i>
+                <span id="requestLabel">向手机发送授权请求</span>
+            </button>
+            <button id="verifyBtn" class="m3-btn filled" type="button">
+                <i class="fas fa-right-to-bracket"></i>
+                <span id="verifyLabel">验证授权码并进入</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const theme = localStorage.getItem('afm_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-theme', theme);
+
+            const lang = localStorage.getItem('afm_lang') || ((navigator.language || '').startsWith('zh') ? 'zh-CN' : 'en');
+            const isZh = lang.startsWith('zh');
+            if (!isZh) {
+                document.getElementById('title').textContent = 'LAN Access Authorization';
+                document.getElementById('subtitle').textContent = 'Tap Request to display a 6-digit code in the phone notification bar (valid for 1 minute), then enter it below.';
+                document.getElementById('requestLabel').textContent = 'Request Code on Phone';
+                document.getElementById('verifyLabel').textContent = 'Verify & Enter';
+            }
+
+            const codeInput = document.getElementById('codeInput');
+            const requestBtn = document.getElementById('requestBtn');
+            const verifyBtn = document.getElementById('verifyBtn');
+            const statusMsg = document.getElementById('statusMsg');
+            const countdownText = document.getElementById('countdownText');
+            const deviceLabel = document.getElementById('deviceLabel');
+
+            let countdownTimer = null;
+
+            function setStatus(text, cls = '') {
+                statusMsg.textContent = text;
+                statusMsg.className = 'status-msg ' + cls;
+            }
+
+            function startCountdown(seconds) {
+                if (countdownTimer) clearInterval(countdownTimer);
+                let left = seconds;
+                countdownText.style.display = 'block';
+                const tick = () => {
+                    if (left <= 0) {
+                        clearInterval(countdownTimer);
+                        countdownText.textContent = isZh ? '授权码已过期，请重新请求' : 'Code expired, please request again';
+                        return;
+                    }
+                    countdownText.textContent = isZh ? `授权码有效剩余：${left} 秒` : `Code expires in ${left}s`;
+                    left--;
+                };
+                tick();
+                countdownTimer = setInterval(tick, 1000);
+            }
+
+            fetch('/api/auth/status')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.device_name) deviceLabel.textContent = data.device_name;
+                    if (data.authorized) {
+                        window.location.replace('/index.html?id=local');
+                    }
+                })
+                .catch(() => {});
+
+            requestBtn.addEventListener('click', async () => {
+                requestBtn.disabled = true;
+                setStatus(isZh ? '正在向手机发送通知...' : 'Sending notification to phone...');
+                try {
+                    const resp = await fetch('/api/auth/request', { method: 'POST' });
+                    const data = await resp.json();
+                    if (!resp.ok) throw new Error(data.error || 'Request failed');
+                    setStatus(isZh ? '已发送！请查看手机通知栏中的 6 位授权码' : 'Sent! Check the 6-digit code in phone notifications', 'success');
+                    startCountdown(data.expires_in || 60);
+                    codeInput.focus();
+                } catch (err) {
+                    setStatus(err.message, 'error');
+                } finally {
+                    setTimeout(() => { requestBtn.disabled = false; }, 3000);
+                }
+            });
+
+            async function verify() {
+                const code = codeInput.value.trim();
+                if (!/^\d{6}$/.test(code)) {
+                    setStatus(isZh ? '请输入 6 位数字授权码' : 'Please enter a 6-digit code', 'error');
+                    return;
+                }
+                verifyBtn.disabled = true;
+                setStatus(isZh ? '正在验证...' : 'Verifying...');
+                try {
+                    const resp = await fetch('/api/auth/verify', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code })
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || !data.success) throw new Error(data.error || (isZh ? '授权码无效或已过期' : 'Invalid or expired code'));
+                    setStatus(isZh ? '授权成功，正在进入...' : 'Authorized! Redirecting...', 'success');
+                    window.location.replace('/index.html?id=local');
+                } catch (err) {
+                    setStatus(err.message, 'error');
+                    verifyBtn.disabled = false;
+                }
+            }
+
+            verifyBtn.addEventListener('click', verify);
+            codeInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') verify();
+            });
+        })();
+    </script>
+</body>
+
+</html>

@@ -1127,6 +1127,10 @@
 
         try {
             const resp = await fetch(url);
+            if (resp.status === 401) {
+                window.location.replace('/auth.html');
+                return;
+            }
             const data = await resp.json();
             if (!resp.ok) throw new Error(data.details || data.error || 'Load failed');
 
