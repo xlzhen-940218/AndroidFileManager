@@ -69,6 +69,7 @@ class AndroidMediaProvider(private val context: Context) {
         const val MAX_TEXT_PREVIEW_BYTES = 512 * 1024
     }
 
+    @Suppress("DEPRECATION")
     fun getRootStorageDir(): File = Environment.getExternalStorageDirectory()
 
     fun resolveRemotePath(rawPath: String): File {
@@ -100,7 +101,7 @@ class AndroidMediaProvider(private val context: Context) {
         return if (brand.isBlank() || model.lowercase(Locale.ROOT).startsWith(brand.lowercase(Locale.ROOT))) {
             model
         } else {
-            "${brand.replaceFirstChar { it.uppercase() }} $model"
+            "${brand.replaceFirstChar { it.uppercase(Locale.ROOT) }} $model"
         }
     }
 
@@ -187,6 +188,7 @@ class AndroidMediaProvider(private val context: Context) {
         }.toString()
     }
 
+    @Suppress("DEPRECATION")
     fun getMediaList(type: String, forceRefresh: Boolean = false): List<MediaItem> {
         val cacheKey = "media:$type"
         if (!forceRefresh) {
@@ -269,6 +271,7 @@ class AndroidMediaProvider(private val context: Context) {
         return list
     }
 
+    @Suppress("DEPRECATION")
     fun getDocuments(docType: String, forceRefresh: Boolean = false): List<MediaItem> {
         val allowed = DOC_EXTS[docType] ?: return emptyList()
         val cacheKey = "doc:$docType"
@@ -494,7 +497,7 @@ class AndroidMediaProvider(private val context: Context) {
     private fun sha1Short(text: String): String {
         val md = MessageDigest.getInstance("SHA-1")
         return md.digest(text.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(Locale.US, it) }
             .take(16)
     }
 }

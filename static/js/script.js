@@ -47,7 +47,10 @@
         uploading: false,
         contextFile: null,
         loading: false,
-        storageDir: ''
+        storageDir: '',
+        accessScope: null,
+        rootFolderLock: '',
+        allowedFolders: []
     };
 
     const i18n = {
@@ -1189,9 +1192,103 @@
 
     // ================= 路径面包屑 =================
 
+    function findAllowedRootFor(path) {
+        const norm = path.replace(/\/+$/, '');
+        return state.allowedFolders.find((root) => norm === root || norm.startsWith(root + '/')) || '';
+    }
+
     function renderPathBar() {
         els.pathBar.innerHTML = '';
-        const normalized = state.currentPath.replace(/\/+$/, '') || '/sdcard';
+        const lockRoot = state.rootFolderLock ? state.rootFolderLock.replace(/\/+$/, '') : '';
+        const normalized = state.currentPath.replace(/\/+$/, '') || (lockRoot || '/sdcard');
+
+        // 多文件夹授权模式
+        if (state.allowedFolders.length > 1) {
+            const matchedRoot = findAllowedRootFor(normalized);
+            const homeEl = document.createElement('div');
+            homeEl.className = `path-item ${!matchedRoot ? 'current' : ''}`;
+            homeEl.innerHTML = `<i class="fas fa-folder-tree"></i><span>${escapeHtml(t('home'))}</span>`;
+            if (matchedRoot) {
+                homeEl.addEventListener('click', () => navigateToPath('/sdcard/'));
+            }
+            els.pathBar.appendChild(homeEl);
+
+            if (matchedRoot) {
+                const rootLabel = matchedRoot.split('/').filter(Boolean).pop() || matchedRoot;
+                const rel = normalized.slice(matchedRoot.length).replace(/^\/+/, '');
+                const relParts = rel ? rel.split('/').filter(Boolean) : [];
+
+                const sep0 = document.createElement('span');
+                sep0.className = 'path-sep';
+                sep0.innerHTML = '<i class="fas fa-chevron-right"></i>';
+                els.pathBar.appendChild(sep0);
+
+                const rootItem = document.createElement('div');
+                rootItem.className = `path-item ${relParts.length === 0 ? 'current' : ''}`;
+                rootItem.textContent = rootLabel;
+                if (relParts.length > 0) {
+                    rootItem.addEventListener('click', () => navigateToPath(matchedRoot + '/'));
+                }
+                els.pathBar.appendChild(rootItem);
+
+                let acc = matchedRoot;
+                relParts.forEach((part, idx) => {
+                    acc += '/' + part;
+                    const sep = document.createElement('span');
+                    sep.className = 'path-sep';
+                    sep.innerHTML = '<i class="fas fa-chevron-right"></i>';
+                    els.pathBar.appendChild(sep);
+
+                    const targetPath = acc + '/';
+                    const item = document.createElement('div');
+                    const isLast = idx === relParts.length - 1;
+                    item.className = `path-item ${isLast ? 'current' : ''}`;
+                    item.textContent = part;
+                    if (!isLast) {
+                        item.addEventListener('click', () => navigateToPath(targetPath));
+                    }
+                    els.pathBar.appendChild(item);
+                });
+            }
+            return;
+        }
+
+        if (lockRoot) {
+            const rootName = lockRoot.split('/').filter(Boolean).pop() || lockRoot;
+            const rel = normalized.startsWith(lockRoot)
+                ? normalized.slice(lockRoot.length).replace(/^\/+/, '')
+                : '';
+            const relParts = rel ? rel.split('/').filter(Boolean) : [];
+
+            const homeEl = document.createElement('div');
+            homeEl.className = `path-item ${relParts.length === 0 ? 'current' : ''}`;
+            homeEl.innerHTML = `<i class="fas fa-folder-open"></i><span>${escapeHtml(rootName)}</span>`;
+            if (relParts.length > 0) {
+                homeEl.addEventListener('click', () => navigateToPath(lockRoot + '/'));
+            }
+            els.pathBar.appendChild(homeEl);
+
+            let acc = lockRoot;
+            relParts.forEach((part, idx) => {
+                acc += '/' + part;
+                const sep = document.createElement('span');
+                sep.className = 'path-sep';
+                sep.innerHTML = '<i class="fas fa-chevron-right"></i>';
+                els.pathBar.appendChild(sep);
+
+                const targetPath = acc + '/';
+                const item = document.createElement('div');
+                const isLast = idx === relParts.length - 1;
+                item.className = `path-item ${isLast ? 'current' : ''}`;
+                item.textContent = part;
+                if (!isLast) {
+                    item.addEventListener('click', () => navigateToPath(targetPath));
+                }
+                els.pathBar.appendChild(item);
+            });
+            return;
+        }
+
         const parts = normalized.split('/').filter(Boolean);
 
         const homeEl = document.createElement('div');
@@ -1224,11 +1321,28 @@
     }
 
     function navigateToPath(path) {
-        state.currentPath = path.endsWith('/') ? path : `${path}/`;
+        const lockRoot = state.rootFolderLock ? state.rootFolderLock.replace(/\/+$/, '') : '';
+        let next = path.endsWith('/') ? path : `${path}/`;
+        if (state.allowedFolders.length > 1) {
+            const normNext = next.replace(/\/+$/, '');
+            if (normNext !== '/sdcard' && !findAllowedRootFor(normNext)) {
+                next = '/sdcard/';
+            }
+        } else if (lockRoot) {
+            const normNext = next.replace(/\/+$/, '');
+            if (normNext !== lockRoot && !normNext.startsWith(lockRoot + '/')) {
+                next = lockRoot + '/';
+            }
+        }
+        state.currentPath = next;
         renderPathBar();
         if (els.goUpBtn) {
             const norm = state.currentPath.replace(/\/+$/, '') || '/';
-            els.goUpBtn.disabled = (norm === '/' || norm === '/sdcard');
+            if (state.allowedFolders.length > 1) {
+                els.goUpBtn.disabled = (norm === '/' || norm === '/sdcard');
+            } else {
+                els.goUpBtn.disabled = lockRoot ? (norm === lockRoot) : (norm === '/' || norm === '/sdcard');
+            }
         }
         if (els.quickPaths) {
             els.quickPaths.querySelectorAll('.quick-path-chip').forEach((chip) => {
@@ -1965,9 +2079,15 @@
         return 'other';
     }
 
+    function getUploadRootName() {
+        return (serialId === 'local' || state.accessScope) ? 'Uploads' : 'PC';
+    }
+
     function getFileUploadTarget(entry) {
         const fileCat = classifyUploadFile(entry.file);
-        const targetDir = (state.category === 'all') ? state.currentPath : `/sdcard/PC/${fileCat}/`;
+        const targetDir = (state.category === 'all')
+            ? state.currentPath
+            : `/sdcard/${getUploadRootName()}/${fileCat}/`;
         return { category: fileCat, targetDir };
     }
 
@@ -1975,7 +2095,7 @@
         if (state.category === 'all') {
             els.uploadTargetPath.textContent = state.currentPath;
         } else {
-            els.uploadTargetPath.textContent = t('upload_auto_classify');
+            els.uploadTargetPath.textContent = t('upload_auto_classify').replace('/sdcard/PC/', `/sdcard/${getUploadRootName()}/`);
         }
     }
 
@@ -2301,7 +2421,8 @@
                 els.newFolderBtn.style.display = isFileManager ? 'inline-flex' : 'none';
 
                 if (isFileManager) {
-                    navigateToPath('/sdcard/');
+                    const startDir = state.rootFolderLock ? (state.rootFolderLock.replace(/\/+$/, '') + '/') : '/sdcard/';
+                    navigateToPath(startDir);
                 } else {
                     loadCurrentCategory();
                 }
@@ -2314,10 +2435,23 @@
         // 返回上级 & 快捷路径
         if (els.goUpBtn) {
             els.goUpBtn.addEventListener('click', () => {
+                const lockRoot = state.rootFolderLock ? state.rootFolderLock.replace(/\/+$/, '') : '';
                 const trimmed = state.currentPath.replace(/\/+$/, '');
+                if (state.allowedFolders.length > 1) {
+                    if (trimmed === '/sdcard' || trimmed === '') return;
+                    if (state.allowedFolders.includes(trimmed)) {
+                        navigateToPath('/sdcard/');
+                        return;
+                    }
+                    const idx = trimmed.lastIndexOf('/');
+                    const parent = idx > 0 ? trimmed.slice(0, idx + 1) : '/sdcard/';
+                    navigateToPath(findAllowedRootFor(parent) ? parent : '/sdcard/');
+                    return;
+                }
+                if (lockRoot && trimmed === lockRoot) return;
                 const idx = trimmed.lastIndexOf('/');
-                const parent = idx > 0 ? trimmed.slice(0, idx + 1) : '/sdcard/';
-                navigateToPath(parent === '/' ? '/sdcard/' : parent);
+                const parent = idx > 0 ? trimmed.slice(0, idx + 1) : (lockRoot ? lockRoot + '/' : '/sdcard/');
+                navigateToPath(parent === '/' ? (lockRoot ? lockRoot + '/' : '/sdcard/') : parent);
             });
         }
         if (els.quickPaths) {
@@ -2681,11 +2815,76 @@
         } catch (_) {}
     }
 
+    async function loadAccessScope() {
+        try {
+            const resp = await fetch('/api/auth/status');
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!data || !data.authorized || !data.scope) return;
+
+            const scope = data.scope;
+            state.accessScope = scope;
+
+            if (els.quickPaths) {
+                const pcChip = els.quickPaths.querySelector('.quick-path-chip[data-path="/sdcard/PC/"]');
+                if (pcChip) {
+                    pcChip.dataset.path = '/sdcard/Uploads/';
+                    pcChip.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Uploads';
+                }
+            }
+
+            if (scope.mode === 'categories' && Array.isArray(scope.categories) && scope.categories.length > 0) {
+                const allowedSet = new Set(scope.categories);
+                els.navItems.forEach((item) => {
+                    const cat = item.dataset.category;
+                    if (!allowedSet.has(cat)) {
+                        item.style.display = 'none';
+                    }
+                });
+                if (!allowedSet.has(state.category)) {
+                    const firstAllowed = scope.categories[0];
+                    state.category = firstAllowed;
+                    els.navItems.forEach((item) => {
+                        item.classList.toggle('active', item.dataset.category === firstAllowed);
+                    });
+                }
+            } else if (scope.mode === 'folder') {
+                const rawFolders = Array.isArray(scope.folders) && scope.folders.length > 0
+                    ? scope.folders
+                    : (scope.folder ? [scope.folder] : []);
+                const cleaned = rawFolders.map((f) => f.replace(/\/+$/, '')).filter(Boolean);
+                if (cleaned.length === 0) return;
+
+                state.allowedFolders = cleaned;
+                if (cleaned.length === 1) {
+                    state.rootFolderLock = cleaned[0];
+                    state.currentPath = state.rootFolderLock + '/';
+                } else {
+                    state.rootFolderLock = '';
+                    state.currentPath = '/sdcard/';
+                }
+                if (els.quickPaths) els.quickPaths.style.display = 'none';
+
+                // 默认直接进入文件管理视图浏览授权文件夹
+                state.category = 'all';
+                els.navItems.forEach((item) => {
+                    item.classList.toggle('active', item.dataset.category === 'all');
+                });
+                els.pathBarWrap.style.display = 'flex';
+                els.categoryHeading.style.display = 'none';
+                els.newFolderBtn.style.display = 'inline-flex';
+                renderPathBar();
+                if (els.goUpBtn) els.goUpBtn.disabled = true;
+            }
+        } catch (_) {}
+    }
+
     async function init() {
         applyTheme();
         applyLanguage();
         bindEvents();
         fetchStorageDir();
+        await loadAccessScope();
         const ok = await fetchDeviceInfo();
         if (ok) {
             loadCurrentCategory();

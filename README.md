@@ -33,7 +33,7 @@
 - 📱 **Standalone Android App (Pure Kotlin LAN Server)**
   - **Zero PC Dependencies**: Built natively in Kotlin with an embedded NanoHTTPD server — no Python runtime or ADB required
   - **Smart 5-Digit Port**: Defaults to port `15001` and automatically increments (`+1`) if occupied
-  - **Notification-Bar Authorization**: Incoming LAN visitors must request access; a 6-digit verification code pops up in the phone's notification bar (**1-minute validity**). Post-verification session duration is configurable in-app (`15 min` / `30 min` / `1 hour` / `3 hours` / `24 hours` / `Permanent`) with one-tap **Revoke All**
+  - **Notification-Bar Scoped Authorization**: Incoming LAN visitors must request access; a 6-digit code pops up in the phone's notification bar (**5-minute validity**). You can also generate multiple independent **scoped auth codes** inside the app — restricting each visitor to **Full Access**, **Specific Categories** (e.g., Images only), or a **Specific Folder** (via the built-in folder browser). Session validity supports `30 min` / `1 hour` / `2 hours` / `5 hours` / `12 hours` / `24 hours` / `Permanent`, with per-session scope editing and one-tap revocation
   - **Full 7-Language Mobile i18n**: Native Android resources (`values-*`) follow system language automatically, and the LAN authorization page (`auth.html`) includes a 7-language switcher synced with the Web UI
 
 - 🔌 **PC Device Connection & Live Status (ADB)**

@@ -232,7 +232,7 @@
             <div class="auth-icon"><i class="fas fa-shield-halved"></i></div>
             <h1 id="title">LAN Access Authorization</h1>
             <span class="device-pill" id="devicePill"><i class="fas fa-mobile-screen"></i> <span id="deviceLabel">Android Device</span></span>
-            <p id="subtitle">Tap Request to display a 6-digit code in the phone notification bar (valid for 1 minute), then enter it below.</p>
+            <p id="subtitle">Tap Request to display a 6-digit code in the phone notification bar (valid for 5 minutes), then enter it below.</p>
         </div>
 
         <input type="text" id="codeInput" class="code-input" maxlength="6" inputmode="numeric" placeholder="000000" autocomplete="one-time-code">
@@ -261,7 +261,7 @@
                 'zh-CN': {
                     pageTitle: 'Android 文件管理器 · 访问授权',
                     title: '局域网访问授权',
-                    subtitle: '点击下方按钮后，手机通知栏将弹出 6 位授权码（有效期 1 分钟），输入后即可管理设备文件。',
+                    subtitle: '点击下方按钮后，手机通知栏将弹出 6 位授权码（有效期 5 分钟），输入后即可管理设备文件。',
                     requestBtn: '向手机发送授权请求',
                     verifyBtn: '验证授权码并进入',
                     sending: '正在向手机发送通知...',
@@ -277,7 +277,7 @@
                 'en': {
                     pageTitle: 'Android File Manager · Authorization',
                     title: 'LAN Access Authorization',
-                    subtitle: 'Tap Request to display a 6-digit code in the phone notification bar (valid for 1 minute), then enter it below.',
+                    subtitle: 'Tap Request to display a 6-digit code in the phone notification bar (valid for 5 minutes), then enter it below.',
                     requestBtn: 'Request Code on Phone',
                     verifyBtn: 'Verify & Enter',
                     sending: 'Sending notification to phone...',
@@ -293,7 +293,7 @@
                 'ja': {
                     pageTitle: 'Android ファイルマネージャー · アクセス認証',
                     title: 'LAN アクセス認証',
-                    subtitle: '下のボタンを押すと、スマホの通知バーに6桁の認証コード（有効期限1分）が表示されます。入力して開始してください。',
+                    subtitle: '下のボタンを押すと、スマホの通知バーに6桁の認証コード（有効期限5分）が表示されます。入力して開始してください。',
                     requestBtn: 'スマホに認証コードを送信',
                     verifyBtn: 'コードを確認して入る',
                     sending: 'スマホへ通知を送信中...',
@@ -309,7 +309,7 @@
                 'ko': {
                     pageTitle: 'Android 파일 관리자 · 액세스 인증',
                     title: 'LAN 액세스 인증',
-                    subtitle: '아래 버튼을 누르면 휴대폰 알림창에 6자리 인증 코드(유효기간 1분)가 표시됩니다. 입력 후 시작하세요.',
+                    subtitle: '아래 버튼을 누르면 휴대폰 알림창에 6자리 인증 코드(유효기간 5분)가 표시됩니다. 입력 후 시작하세요.',
                     requestBtn: '휴대폰으로 인증 코드 요청',
                     verifyBtn: '코드 확인 및 입장',
                     sending: '휴대폰으로 알림 전송 중...',
@@ -325,7 +325,7 @@
                 'fr': {
                     pageTitle: 'Android File Manager · Autorisation',
                     title: 'Autorisation d\'accès LAN',
-                    subtitle: 'Appuyez sur Demander pour afficher un code à 6 chiffres dans la notification du téléphone (valable 1 minute), puis saisissez-le ci-dessous.',
+                    subtitle: 'Appuyez sur Demander pour afficher un code à 6 chiffres dans la notification du téléphone (valable 5 minutes), puis saisissez-le ci-dessous.',
                     requestBtn: 'Demander le code sur le téléphone',
                     verifyBtn: 'Vérifier et entrer',
                     sending: 'Envoi de la notification...',
@@ -341,7 +341,7 @@
                 'de': {
                     pageTitle: 'Android File Manager · Autorisierung',
                     title: 'LAN-Zugriffsautorisierung',
-                    subtitle: 'Tippen Sie auf Anfordern, um einen 6-stelligen Code in der Handy-Benachrichtigung anzuzeigen (1 Minute gültig), und geben Sie ihn unten ein.',
+                    subtitle: 'Tippen Sie auf Anfordern, um einen 6-stelligen Code in der Handy-Benachrichtigung anzuzeigen (5 Minuten gültig), und geben Sie ihn unten ein.',
                     requestBtn: 'Code auf dem Handy anfordern',
                     verifyBtn: 'Bestätigen & öffnen',
                     sending: 'Benachrichtigung wird gesendet...',
@@ -357,7 +357,7 @@
                 'es': {
                     pageTitle: 'Android File Manager · Autorización',
                     title: 'Autorización de acceso LAN',
-                    subtitle: 'Pulsa Solicitar para mostrar un código de 6 dígitos en la notificación del teléfono (válido 1 minuto) e introdúcelo abajo.',
+                    subtitle: 'Pulsa Solicitar para mostrar un código de 6 dígitos en la notificación del teléfono (válido 5 minutos) e introdúcelo abajo.',
                     requestBtn: 'Solicitar código al teléfono',
                     verifyBtn: 'Verificar y entrar',
                     sending: 'Enviando notificación al teléfono...',
@@ -464,7 +464,7 @@
                     const data = await resp.json();
                     if (!resp.ok) throw new Error(data.error || t().requestFailed);
                     setStatus(t().sent, 'success');
-                    startCountdown(data.expires_in || 60);
+                    startCountdown(data.expires_in || 300);
                     codeInput.focus();
                 } catch (err) {
                     setStatus(err.message, 'error');

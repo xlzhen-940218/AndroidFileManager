@@ -64,8 +64,8 @@ object NotificationHelper {
             .build()
     }
 
-    /** 在通知栏高优先级弹出 6 位授权码（有效期 1 分钟） */
-    fun showAuthCodeNotification(context: Context, code: String, clientIp: String) {
+    /** 在通知栏高优先级弹出 6 位授权码（有效期 5 分钟），点击可进入 App 调整权限范围 */
+    fun showAuthCodeNotification(context: Context, code: String, clientIp: String, scopeSummary: String) {
         ensureChannels(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -75,7 +75,9 @@ object NotificationHelper {
             if (!granted) return
         }
 
-        val openIntent = Intent(context, MainActivity::class.java)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
         val pendingIntent = PendingIntent.getActivity(
             context,
             1,
@@ -89,7 +91,7 @@ object NotificationHelper {
             .setContentText(context.getString(R.string.notif_auth_text, clientIp))
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText(context.getString(R.string.notif_auth_big_text, clientIp, code))
+                    .bigText(context.getString(R.string.notif_auth_big_text, clientIp, code, scopeSummary))
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
