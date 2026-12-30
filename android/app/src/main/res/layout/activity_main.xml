@@ -14,7 +14,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Android 文件管理器"
+            android:text="@string/app_name"
             android:textAppearance="@style/TextAppearance.Material3.HeadlineSmall"
             android:textStyle="bold" />
 
@@ -24,7 +24,7 @@
             android:layout_marginTop="4dp"
             android:layout_marginBottom="20dp"
             android:alpha="0.72"
-            android:text="局域网无线文件管理服务（纯 Kotlin 原生实现）"
+            android:text="@string/app_subtitle"
             android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
 
         <!-- 服务开关与地址卡片 -->
@@ -57,7 +57,7 @@
                             android:id="@+id/tvServerStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="服务已停止"
+                            android:text="@string/server_stopped"
                             android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
                             android:textStyle="bold" />
 
@@ -67,7 +67,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:fontFamily="monospace"
-                            android:text="点击右侧开关启动局域网访问"
+                            android:text="@string/server_hint_start"
                             android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
                     </LinearLayout>
 
@@ -84,7 +84,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:enabled="false"
-                    android:text="复制局域网访问地址" />
+                    android:text="@string/copy_lan_url" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -109,7 +109,7 @@
                     android:id="@+id/tvAuthRequester"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="有设备请求访问"
+                    android:text=""
                     android:textAppearance="@style/TextAppearance.Material3.TitleSmall" />
 
                 <TextView
@@ -127,7 +127,7 @@
                     android:id="@+id/tvAuthCountdown"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="有效期剩余 60 秒"
+                    android:text=""
                     android:textAppearance="@style/TextAppearance.Material3.BodySmall" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -149,7 +149,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="访问授权设置"
+                    android:text="@string/auth_settings_title"
                     android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
                     android:textStyle="bold" />
 
@@ -158,7 +158,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:alpha="0.72"
-                    android:text="验证码 1 分钟有效；验证通过后，授权会话的有效时长："
+                    android:text="@string/auth_settings_desc"
                     android:textAppearance="@style/TextAppearance.Material3.BodySmall" />
 
                 <com.google.android.material.chip.ChipGroup
@@ -174,42 +174,42 @@
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="15 分钟" />
+                        android:text="@string/dur_15m" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chip30m"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="30 分钟" />
+                        android:text="@string/dur_30m" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chip60m"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="1 小时" />
+                        android:text="@string/dur_60m" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chip180m"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="3 小时" />
+                        android:text="@string/dur_180m" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chip1440m"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="24 小时" />
+                        android:text="@string/dur_1440m" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipPermanent"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="永久（重启失效）" />
+                        android:text="@string/dur_permanent" />
                 </com.google.android.material.chip.ChipGroup>
 
                 <LinearLayout
@@ -224,7 +224,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="当前已授权会话：0"
+                        android:text=""
                         android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
 
                     <com.google.android.material.button.MaterialButton
@@ -232,7 +232,7 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="撤销全部授权" />
+                        android:text="@string/revoke_all" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -253,7 +253,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="必要权限"
+                    android:text="@string/permissions_title"
                     android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
                     android:textStyle="bold" />
 
@@ -269,7 +269,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="所有文件访问权限：未授权"
+                        android:text="@string/perm_storage_denied"
                         android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
 
                     <com.google.android.material.button.MaterialButton
@@ -277,7 +277,7 @@
                         style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="去授权" />
+                        android:text="@string/btn_grant" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -292,7 +292,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="通知权限（弹出授权码）：未授权"
+                        android:text="@string/perm_notif_denied"
                         android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
 
                     <com.google.android.material.button.MaterialButton
@@ -300,7 +300,7 @@
                         style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="去授权" />
+                        android:text="@string/btn_grant" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

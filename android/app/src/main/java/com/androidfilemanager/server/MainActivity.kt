@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
             if (suppressSwitchCallback) return@setOnCheckedChangeListener
             if (isChecked) {
                 if (!hasStoragePermission()) {
-                    Toast.makeText(this, "请先授予文件访问权限", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.toast_grant_storage_first), Toast.LENGTH_SHORT).show()
                     requestStoragePermission()
                     suppressSwitchCallback = true
                     binding.switchServer.isChecked = false
@@ -96,7 +96,7 @@ class MainActivity : AppCompatActivity() {
             if (url.isNotBlank()) {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("LAN URL", url))
-                Toast.makeText(this, "已复制: $url", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.copied_url, url), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -121,7 +121,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnRevokeAll.setOnClickListener {
             AuthManager.revokeAllSessions()
-            Toast.makeText(this, "已撤销全部局域网授权会话", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.revoked_all_toast), Toast.LENGTH_SHORT).show()
             refreshUi()
         }
 
@@ -139,24 +139,24 @@ class MainActivity : AppCompatActivity() {
             val url = FileServerService.serverUrl.ifBlank {
                 "http://${FileServerService.getLanIpAddress()}:${FileServerService.activePort}"
             }
-            binding.tvServerStatus.text = "服务运行中（局域网可访问）"
+            binding.tvServerStatus.text = getString(R.string.server_running)
             binding.tvServerUrl.text = url
             binding.btnCopyUrl.isEnabled = true
         } else {
-            binding.tvServerStatus.text = "服务已停止"
-            binding.tvServerUrl.text = "点击右侧开关启动局域网访问"
+            binding.tvServerStatus.text = getString(R.string.server_stopped)
+            binding.tvServerUrl.text = getString(R.string.server_hint_start)
             binding.btnCopyUrl.isEnabled = false
         }
 
-        binding.tvSessionCount.text = "当前已授权会话：${AuthManager.getActiveSessionCount()}"
+        binding.tvSessionCount.text = getString(R.string.active_sessions, AuthManager.getActiveSessionCount())
         updateAuthCodeCard()
 
         val storageOk = hasStoragePermission()
-        binding.tvStoragePerm.text = if (storageOk) "所有文件访问权限：已授权" else "所有文件访问权限：未授权"
+        binding.tvStoragePerm.text = getString(if (storageOk) R.string.perm_storage_granted else R.string.perm_storage_denied)
         binding.btnGrantStorage.isEnabled = !storageOk
 
         val notifOk = hasNotifPermission()
-        binding.tvNotifPerm.text = if (notifOk) "通知权限（弹出授权码）：已授权" else "通知权限（弹出授权码）：未授权"
+        binding.tvNotifPerm.text = getString(if (notifOk) R.string.perm_notif_granted else R.string.perm_notif_denied)
         binding.btnGrantNotif.isEnabled = !notifOk
     }
 
@@ -168,9 +168,9 @@ class MainActivity : AppCompatActivity() {
         }
         val leftSec = ((pending.expiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
         binding.cardAuthCode.visibility = View.VISIBLE
-        binding.tvAuthRequester.text = "来自 ${pending.clientIp} 的局域网授权请求"
+        binding.tvAuthRequester.text = getString(R.string.auth_requester_title, pending.clientIp)
         binding.tvAuthCodeValue.text = pending.code
-        binding.tvAuthCountdown.text = "有效期剩余 $leftSec 秒"
+        binding.tvAuthCountdown.text = getString(R.string.auth_countdown, leftSec)
     }
 
     private fun hasStoragePermission(): Boolean {

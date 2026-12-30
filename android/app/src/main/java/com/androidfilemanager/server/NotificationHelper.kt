@@ -25,18 +25,18 @@ object NotificationHelper {
 
             val serverChannel = NotificationChannel(
                 CHANNEL_SERVER,
-                "文件管理服务状态",
+                context.getString(R.string.channel_server_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "保持局域网文件管理服务在后台运行"
+                description = context.getString(R.string.channel_server_desc)
             }
 
             val authChannel = NotificationChannel(
                 CHANNEL_AUTH,
-                "局域网访问授权码",
+                context.getString(R.string.channel_auth_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "有设备请求访问文件管理器时弹出 6 位授权码"
+                description = context.getString(R.string.channel_auth_desc)
                 enableVibration(true)
             }
 
@@ -57,8 +57,8 @@ object NotificationHelper {
 
         return NotificationCompat.Builder(context, CHANNEL_SERVER)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentTitle("Android 文件管理器运行中")
-            .setContentText("局域网访问地址: $url")
+            .setContentTitle(context.getString(R.string.notif_server_title))
+            .setContentText(context.getString(R.string.notif_server_text, url))
             .setOngoing(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -85,11 +85,11 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_AUTH)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("访问授权码：$code")
-            .setContentText("来自 $clientIp 的局域网访问请求（1 分钟内有效）")
+            .setContentTitle(context.getString(R.string.notif_auth_title, code))
+            .setContentText(context.getString(R.string.notif_auth_text, clientIp))
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("设备 $clientIp 正在请求访问您的手机文件。\n\n授权码：$code\n有效期：1 分钟（请勿泄露给陌生人）")
+                    .bigText(context.getString(R.string.notif_auth_big_text, clientIp, code))
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)

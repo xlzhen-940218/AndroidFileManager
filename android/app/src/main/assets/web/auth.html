@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Android 文件管理器 · 访问授权</title>
+    <title>Android File Manager · Authorization</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         :root {
@@ -63,10 +63,34 @@
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: 28px;
-            padding: 32px 28px;
+            padding: 24px 28px 32px;
             display: flex;
             flex-direction: column;
             gap: 20px;
+        }
+
+        .card-topbar {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+        }
+
+        .lang-select {
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface-subtle);
+            color: var(--text);
+            font-size: 12.5px;
+            font-weight: 500;
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.2s var(--md-ease);
+        }
+
+        .lang-select:focus {
+            border-color: var(--primary);
         }
 
         .auth-head {
@@ -192,11 +216,23 @@
 
 <body>
     <div class="auth-card">
+        <div class="card-topbar">
+            <select id="langSelect" class="lang-select" aria-label="Language">
+                <option value="zh-CN">简体中文</option>
+                <option value="en">English</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+                <option value="fr">Français</option>
+                <option value="de">Deutsch</option>
+                <option value="es">Español</option>
+            </select>
+        </div>
+
         <div class="auth-head">
             <div class="auth-icon"><i class="fas fa-shield-halved"></i></div>
-            <h1 id="title">局域网访问授权</h1>
+            <h1 id="title">LAN Access Authorization</h1>
             <span class="device-pill" id="devicePill"><i class="fas fa-mobile-screen"></i> <span id="deviceLabel">Android Device</span></span>
-            <p id="subtitle">点击下方按钮后，手机通知栏将弹出 6 位授权码（有效期 1 分钟），输入后即可管理设备文件。</p>
+            <p id="subtitle">Tap Request to display a 6-digit code in the phone notification bar (valid for 1 minute), then enter it below.</p>
         </div>
 
         <input type="text" id="codeInput" class="code-input" maxlength="6" inputmode="numeric" placeholder="000000" autocomplete="one-time-code">
@@ -207,11 +243,11 @@
         <div class="btn-stack">
             <button id="requestBtn" class="m3-btn tonal" type="button">
                 <i class="fas fa-bell"></i>
-                <span id="requestLabel">向手机发送授权请求</span>
+                <span id="requestLabel">Request Code on Phone</span>
             </button>
             <button id="verifyBtn" class="m3-btn filled" type="button">
                 <i class="fas fa-right-to-bracket"></i>
-                <span id="verifyLabel">验证授权码并进入</span>
+                <span id="verifyLabel">Verify & Enter</span>
             </button>
         </div>
     </div>
@@ -221,13 +257,156 @@
             const theme = localStorage.getItem('afm_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
             document.documentElement.setAttribute('data-theme', theme);
 
-            const lang = localStorage.getItem('afm_lang') || ((navigator.language || '').startsWith('zh') ? 'zh-CN' : 'en');
-            const isZh = lang.startsWith('zh');
-            if (!isZh) {
-                document.getElementById('title').textContent = 'LAN Access Authorization';
-                document.getElementById('subtitle').textContent = 'Tap Request to display a 6-digit code in the phone notification bar (valid for 1 minute), then enter it below.';
-                document.getElementById('requestLabel').textContent = 'Request Code on Phone';
-                document.getElementById('verifyLabel').textContent = 'Verify & Enter';
+            const i18n = {
+                'zh-CN': {
+                    pageTitle: 'Android 文件管理器 · 访问授权',
+                    title: '局域网访问授权',
+                    subtitle: '点击下方按钮后，手机通知栏将弹出 6 位授权码（有效期 1 分钟），输入后即可管理设备文件。',
+                    requestBtn: '向手机发送授权请求',
+                    verifyBtn: '验证授权码并进入',
+                    sending: '正在向手机发送通知...',
+                    sent: '已发送！请查看手机通知栏中的 6 位授权码',
+                    requestFailed: '发送授权请求失败',
+                    invalidFormat: '请输入 6 位数字授权码',
+                    verifying: '正在验证...',
+                    invalidCode: '授权码无效或已过期',
+                    authorized: '授权成功，正在进入...',
+                    expired: '授权码已过期，请重新请求',
+                    expiresIn: (s) => `授权码有效剩余：${s} 秒`
+                },
+                'en': {
+                    pageTitle: 'Android File Manager · Authorization',
+                    title: 'LAN Access Authorization',
+                    subtitle: 'Tap Request to display a 6-digit code in the phone notification bar (valid for 1 minute), then enter it below.',
+                    requestBtn: 'Request Code on Phone',
+                    verifyBtn: 'Verify & Enter',
+                    sending: 'Sending notification to phone...',
+                    sent: 'Sent! Check the 6-digit code in phone notifications',
+                    requestFailed: 'Request failed',
+                    invalidFormat: 'Please enter a 6-digit code',
+                    verifying: 'Verifying...',
+                    invalidCode: 'Invalid or expired code',
+                    authorized: 'Authorized! Redirecting...',
+                    expired: 'Code expired, please request again',
+                    expiresIn: (s) => `Code expires in ${s}s`
+                },
+                'ja': {
+                    pageTitle: 'Android ファイルマネージャー · アクセス認証',
+                    title: 'LAN アクセス認証',
+                    subtitle: '下のボタンを押すと、スマホの通知バーに6桁の認証コード（有効期限1分）が表示されます。入力して開始してください。',
+                    requestBtn: 'スマホに認証コードを送信',
+                    verifyBtn: 'コードを確認して入る',
+                    sending: 'スマホへ通知を送信中...',
+                    sent: '送信しました！スマホの通知バーで6桁のコードを確認してください',
+                    requestFailed: 'リクエストに失敗しました',
+                    invalidFormat: '6桁の数字を入力してください',
+                    verifying: '確認中...',
+                    invalidCode: 'コードが無効または期限切れです',
+                    authorized: '認証成功、移動中...',
+                    expired: 'コードの有効期限が切れました。再送信してください',
+                    expiresIn: (s) => `コードの有効期限：残り ${s} 秒`
+                },
+                'ko': {
+                    pageTitle: 'Android 파일 관리자 · 액세스 인증',
+                    title: 'LAN 액세스 인증',
+                    subtitle: '아래 버튼을 누르면 휴대폰 알림창에 6자리 인증 코드(유효기간 1분)가 표시됩니다. 입력 후 시작하세요.',
+                    requestBtn: '휴대폰으로 인증 코드 요청',
+                    verifyBtn: '코드 확인 및 입장',
+                    sending: '휴대폰으로 알림 전송 중...',
+                    sent: '전송됨! 휴대폰 알림창에서 6자리 코드를 확인하세요',
+                    requestFailed: '요청에 실패했습니다',
+                    invalidFormat: '6자리 숫자 코드를 입력하세요',
+                    verifying: '확인 중...',
+                    invalidCode: '코드가 잘못되었거나 만료되었습니다',
+                    authorized: '인증 성공! 이동 중...',
+                    expired: '코드가 만료되었습니다. 다시 요청해 주세요',
+                    expiresIn: (s) => `코드 남은 시간: ${s}초`
+                },
+                'fr': {
+                    pageTitle: 'Android File Manager · Autorisation',
+                    title: 'Autorisation d\'accès LAN',
+                    subtitle: 'Appuyez sur Demander pour afficher un code à 6 chiffres dans la notification du téléphone (valable 1 minute), puis saisissez-le ci-dessous.',
+                    requestBtn: 'Demander le code sur le téléphone',
+                    verifyBtn: 'Vérifier et entrer',
+                    sending: 'Envoi de la notification...',
+                    sent: 'Envoyé ! Vérifiez le code à 6 chiffres sur votre téléphone',
+                    requestFailed: 'Échec de la demande',
+                    invalidFormat: 'Veuillez saisir un code à 6 chiffres',
+                    verifying: 'Vérification...',
+                    invalidCode: 'Code invalide ou expiré',
+                    authorized: 'Autorisé ! Redirection...',
+                    expired: 'Code expiré, veuillez redemander',
+                    expiresIn: (s) => `Le code expire dans ${s} s`
+                },
+                'de': {
+                    pageTitle: 'Android File Manager · Autorisierung',
+                    title: 'LAN-Zugriffsautorisierung',
+                    subtitle: 'Tippen Sie auf Anfordern, um einen 6-stelligen Code in der Handy-Benachrichtigung anzuzeigen (1 Minute gültig), und geben Sie ihn unten ein.',
+                    requestBtn: 'Code auf dem Handy anfordern',
+                    verifyBtn: 'Bestätigen & öffnen',
+                    sending: 'Benachrichtigung wird gesendet...',
+                    sent: 'Gesendet! Prüfen Sie den 6-stelligen Code auf dem Handy',
+                    requestFailed: 'Anfrage fehlgeschlagen',
+                    invalidFormat: 'Bitte einen 6-stelligen Code eingeben',
+                    verifying: 'Wird überprüft...',
+                    invalidCode: 'Code ungültig oder abgelaufen',
+                    authorized: 'Autorisiert! Weiterleitung...',
+                    expired: 'Code abgelaufen, bitte erneut anfordern',
+                    expiresIn: (s) => `Code läuft in ${s} s ab`
+                },
+                'es': {
+                    pageTitle: 'Android File Manager · Autorización',
+                    title: 'Autorización de acceso LAN',
+                    subtitle: 'Pulsa Solicitar para mostrar un código de 6 dígitos en la notificación del teléfono (válido 1 minuto) e introdúcelo abajo.',
+                    requestBtn: 'Solicitar código al teléfono',
+                    verifyBtn: 'Verificar y entrar',
+                    sending: 'Enviando notificación al teléfono...',
+                    sent: '¡Enviado! Revisa el código de 6 dígitos en tu teléfono',
+                    requestFailed: 'Error en la solicitud',
+                    invalidFormat: 'Introduce un código de 6 dígitos',
+                    verifying: 'Verificando...',
+                    invalidCode: 'Código inválido o caducado',
+                    authorized: '¡Autorizado! Redirigiendo...',
+                    expired: 'Código caducado, solicítalo de nuevo',
+                    expiresIn: (s) => `El código caduca en ${s} s`
+                }
+            };
+
+            function detectLang() {
+                const saved = localStorage.getItem('afm_lang');
+                if (saved && i18n[saved]) return saved;
+                const nav = (navigator.language || 'en').toLowerCase();
+                if (nav.startsWith('zh')) return 'zh-CN';
+                if (nav.startsWith('ja')) return 'ja';
+                if (nav.startsWith('ko')) return 'ko';
+                if (nav.startsWith('fr')) return 'fr';
+                if (nav.startsWith('de')) return 'de';
+                if (nav.startsWith('es')) return 'es';
+                return 'en';
+            }
+
+            let currentLang = detectLang();
+            const langSelect = document.getElementById('langSelect');
+            langSelect.value = currentLang;
+
+            function t() {
+                return i18n[currentLang] || i18n['en'];
+            }
+
+            let countdownLeft = 0;
+            let countdownTimer = null;
+
+            function applyLanguage() {
+                const dict = t();
+                document.documentElement.lang = currentLang;
+                document.title = dict.pageTitle;
+                document.getElementById('title').textContent = dict.title;
+                document.getElementById('subtitle').textContent = dict.subtitle;
+                document.getElementById('requestLabel').textContent = dict.requestBtn;
+                document.getElementById('verifyLabel').textContent = dict.verifyBtn;
+                if (countdownText.style.display === 'block') {
+                    countdownText.textContent = countdownLeft > 0 ? dict.expiresIn(countdownLeft) : dict.expired;
+                }
             }
 
             const codeInput = document.getElementById('codeInput');
@@ -237,7 +416,13 @@
             const countdownText = document.getElementById('countdownText');
             const deviceLabel = document.getElementById('deviceLabel');
 
-            let countdownTimer = null;
+            applyLanguage();
+
+            langSelect.addEventListener('change', () => {
+                currentLang = langSelect.value;
+                localStorage.setItem('afm_lang', currentLang);
+                applyLanguage();
+            });
 
             function setStatus(text, cls = '') {
                 statusMsg.textContent = text;
@@ -246,16 +431,16 @@
 
             function startCountdown(seconds) {
                 if (countdownTimer) clearInterval(countdownTimer);
-                let left = seconds;
+                countdownLeft = seconds;
                 countdownText.style.display = 'block';
                 const tick = () => {
-                    if (left <= 0) {
+                    if (countdownLeft <= 0) {
                         clearInterval(countdownTimer);
-                        countdownText.textContent = isZh ? '授权码已过期，请重新请求' : 'Code expired, please request again';
+                        countdownText.textContent = t().expired;
                         return;
                     }
-                    countdownText.textContent = isZh ? `授权码有效剩余：${left} 秒` : `Code expires in ${left}s`;
-                    left--;
+                    countdownText.textContent = t().expiresIn(countdownLeft);
+                    countdownLeft--;
                 };
                 tick();
                 countdownTimer = setInterval(tick, 1000);
@@ -273,12 +458,12 @@
 
             requestBtn.addEventListener('click', async () => {
                 requestBtn.disabled = true;
-                setStatus(isZh ? '正在向手机发送通知...' : 'Sending notification to phone...');
+                setStatus(t().sending);
                 try {
                     const resp = await fetch('/api/auth/request', { method: 'POST' });
                     const data = await resp.json();
-                    if (!resp.ok) throw new Error(data.error || 'Request failed');
-                    setStatus(isZh ? '已发送！请查看手机通知栏中的 6 位授权码' : 'Sent! Check the 6-digit code in phone notifications', 'success');
+                    if (!resp.ok) throw new Error(data.error || t().requestFailed);
+                    setStatus(t().sent, 'success');
                     startCountdown(data.expires_in || 60);
                     codeInput.focus();
                 } catch (err) {
@@ -291,11 +476,11 @@
             async function verify() {
                 const code = codeInput.value.trim();
                 if (!/^\d{6}$/.test(code)) {
-                    setStatus(isZh ? '请输入 6 位数字授权码' : 'Please enter a 6-digit code', 'error');
+                    setStatus(t().invalidFormat, 'error');
                     return;
                 }
                 verifyBtn.disabled = true;
-                setStatus(isZh ? '正在验证...' : 'Verifying...');
+                setStatus(t().verifying);
                 try {
                     const resp = await fetch('/api/auth/verify', {
                         method: 'POST',
@@ -303,8 +488,8 @@
                         body: JSON.stringify({ code })
                     });
                     const data = await resp.json();
-                    if (!resp.ok || !data.success) throw new Error(data.error || (isZh ? '授权码无效或已过期' : 'Invalid or expired code'));
-                    setStatus(isZh ? '授权成功，正在进入...' : 'Authorized! Redirecting...', 'success');
+                    if (!resp.ok || !data.success) throw new Error(data.error || t().invalidCode);
+                    setStatus(t().authorized, 'success');
                     window.location.replace('/index.html?id=local');
                 } catch (err) {
                     setStatus(err.message, 'error');
