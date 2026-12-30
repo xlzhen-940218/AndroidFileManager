@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Android File Manager
+Name[zh_CN]=Android 文件管理器
+Comment=Web-based Android device file explorer via ADB
+Comment[zh_CN]=基于 ADB 的安卓设备文件管理器
+Exec=/opt/android-file-manager/AndroidFileManager
+Icon=android-file-manager
+Terminal=false
+Categories=Utility;FileManager;
+StartupNotify=false

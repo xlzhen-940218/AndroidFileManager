@@ -1,180 +1,341 @@
 <!DOCTYPE html>
-<html> <!-- 移除硬编码的 lang 属性 -->
+<html lang="zh-CN">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>手机文件管理器</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>Android 文件管理器</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
-    <div class="file-manager">
+    <div class="app-shell">
+        <!-- 移动端侧边栏遮罩 -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
         <!-- 左侧边栏 -->
-        <div class="sidebar">
-            <!-- 设备信息 -->
-            <div class="device-info">
-                <div class="device-header">
-                    <div class="phone-icon">
-                        <img id="phone-cover" width="40px" height="80px">
-                    </div>
-                    <div class="device-name">--</div>
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-left">
+                    <div class="brand-icon"><i class="fab fa-android"></i></div>
+                    <span class="brand-title" data-lang="title">Android 文件管理</span>
                 </div>
-                <div class="device-status">
-                    <div class="storage">--</div>
-                    <div class="battery">
-                        <div class="battery-level" id="battery-level"></div>
-                        <span id="battery-text">--</span>
+                <a href="/" class="switch-device-btn" title="切换设备" data-lang-title="switch_device">
+                    <i class="fas fa-arrow-right-arrow-left"></i>
+                </a>
+            </div>
+
+            <!-- 设备状态卡 -->
+            <div class="device-card">
+                <div class="device-top">
+                    <div class="phone-thumb" id="phoneThumb" title="点击刷新屏幕截图">
+                        <img id="phone-cover" alt="Device" />
+                        <div class="thumb-fallback" id="thumbFallback"><i class="fas fa-mobile-screen"></i></div>
                     </div>
+                    <div class="device-meta">
+                        <div class="device-name" id="deviceName">--</div>
+                        <div class="device-badges">
+                            <span class="badge-chip" id="androidBadge" style="display:none;">Android --</span>
+                            <span class="badge-chip battery-chip" id="batteryChip">
+                                <i class="fas fa-battery-three-quarters" id="batteryIcon"></i>
+                                <span id="battery-text">--%</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <div class="storage-block">
+                    <div class="storage-row">
+                        <span data-lang="storage">存储空间</span>
+                        <span id="storagePercent">--%</span>
+                    </div>
+                    <div class="storage-track">
+                        <div class="storage-bar-fill" id="storageBarFill"></div>
+                    </div>
+                    <div class="storage-caption" id="storageCaption">--</div>
                 </div>
             </div>
 
-            <!-- 菜单区域 -->
-            <div class="menu">
-                <div class="menu-title" data-lang="categories">分类</div>
-                <div id="menu-images" class="menu-item active" data-category="image">
-                    <i class="fas fa-images"></i>
-                    <span data-lang="images">图片</span>
-                </div>
-                <div id="menu-videos" class="menu-item" data-category="video">
-                    <i class="fas fa-film"></i>
-                    <span data-lang="videos">视频</span>
-                </div>
-                <div id="menu-audios" class="menu-item" data-category="audio">
-                    <i class="fas fa-music"></i>
-                    <span data-lang="audios">音频</span>
-                </div>
-                <div id="menu-documents" class="menu-item" data-category="document">
-                    <i class="fas fa-file-alt"></i>
-                    <span data-lang="documents">文档</span>
-                </div>
-                <div id="menu-apk" class="menu-item" data-category="apk">
-                    <i class="fas fa-cube"></i>
-                    <span data-lang="apk">安装包</span>
-                </div>
-                <div id="menu-archives" class="menu-item" data-category="zip">
-                    <i class="fas fa-file-archive"></i>
-                    <span data-lang="archives">压缩包</span>
-                </div>
-                <div id="menu-file-manager" class="menu-item">
-                    <i class="fas fa-folder"></i>
-                    <span data-lang="file_manager">文件管理</span>
-                </div>
-            </div>
+            <!-- 分类菜单 -->
+            <nav class="sidebar-nav">
+                <div class="nav-section-title" data-lang="categories">媒体与分类</div>
+                <button id="menu-images" class="nav-item active" data-category="image">
+                    <span class="nav-icon image-bg"><i class="fas fa-images"></i></span>
+                    <span class="nav-label" data-lang="images">图片</span>
+                    <span class="nav-count" id="count-image"></span>
+                </button>
+                <button id="menu-videos" class="nav-item" data-category="video">
+                    <span class="nav-icon video-bg"><i class="fas fa-film"></i></span>
+                    <span class="nav-label" data-lang="videos">视频</span>
+                    <span class="nav-count" id="count-video"></span>
+                </button>
+                <button id="menu-audios" class="nav-item" data-category="audio">
+                    <span class="nav-icon audio-bg"><i class="fas fa-music"></i></span>
+                    <span class="nav-label" data-lang="audios">音频</span>
+                    <span class="nav-count" id="count-audio"></span>
+                </button>
+                <button id="menu-documents" class="nav-item" data-category="document">
+                    <span class="nav-icon doc-bg"><i class="fas fa-file-lines"></i></span>
+                    <span class="nav-label" data-lang="documents">文档</span>
+                    <span class="nav-count" id="count-document"></span>
+                </button>
+                <button id="menu-apk" class="nav-item" data-category="apk">
+                    <span class="nav-icon apk-bg"><i class="fas fa-cube"></i></span>
+                    <span class="nav-label" data-lang="apk">安装包</span>
+                    <span class="nav-count" id="count-apk"></span>
+                </button>
+                <button id="menu-archives" class="nav-item" data-category="zip">
+                    <span class="nav-icon zip-bg"><i class="fas fa-file-zipper"></i></span>
+                    <span class="nav-label" data-lang="archives">压缩包</span>
+                    <span class="nav-count" id="count-zip"></span>
+                </button>
 
-            <!-- 导出设置 -->
-            <div class="export-settings">
-                <div class="export-title">
+                <div class="nav-section-title" style="margin-top: 14px;" data-lang="device_storage">设备存储</div>
+                <button id="menu-file-manager" class="nav-item" data-category="all">
+                    <span class="nav-icon folder-bg"><i class="fas fa-folder-tree"></i></span>
+                    <span class="nav-label" data-lang="file_manager">文件管理</span>
+                </button>
+            </nav>
+
+            <!-- 本地缓存/导出目录 -->
+            <div class="export-card" id="exportSettingsBtn" role="button" tabindex="0">
+                <div class="export-header">
                     <i class="fas fa-folder-open"></i>
-                    <span data-lang="export_settings">设置导出目录</span>
+                    <span data-lang="export_settings">本地缓存目录</span>
+                    <i class="fas fa-pen-to-square edit-icon"></i>
                 </div>
-                <div class="export-path">
-                    <span  id="exportPath">/storage/emulated/0/Download</span>
-                    <i class="fas fa-chevron-right"></i>
+                <div class="export-path-text" id="exportPath">--</div>
+            </div>
+        </aside>
+
+        <!-- 主工作区 -->
+        <main class="main-area">
+            <!-- 顶部工具栏 -->
+            <header class="toolbar">
+                <div class="toolbar-left">
+                    <button class="tool-btn mobile-menu-btn" id="mobileMenuBtn" title="菜单">
+                        <i class="fas fa-bars"></i>
+                    </button>
+
+                    <div class="segmented-control" role="group">
+                        <button class="seg-btn active" id="gridBtn" title="宫格视图">
+                            <i class="fas fa-grip"></i>
+                        </button>
+                        <button class="seg-btn" id="listBtn" title="列表视图">
+                            <i class="fas fa-list-ul"></i>
+                        </button>
+                    </div>
+
+                    <div class="sort-control">
+                        <select id="sortField" class="sort-select" aria-label="Sort by">
+                            <option value="date" data-lang="sort_date">按时间</option>
+                            <option value="name" data-lang="sort_name">按名称</option>
+                            <option value="size" data-lang="sort_size">按大小</option>
+                        </select>
+                        <button class="tool-btn" id="sortOrderBtn" title="切换升序/降序">
+                            <i class="fas fa-arrow-down-wide-short" id="sortOrderIcon"></i>
+                        </button>
+                    </div>
+
+                    <div class="search-field">
+                        <i class="fas fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="searchInput" placeholder="搜索当前列表..." autocomplete="off">
+                        <button class="clear-search-btn" id="clearSearchBtn" style="display:none;" title="清除">
+                            <i class="fas fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="toolbar-right">
+                    <button class="tool-btn" id="selectModeBtn" title="多选模式">
+                        <i class="far fa-square-check"></i>
+                    </button>
+                    <button class="tool-btn" id="refreshFilesBtn" title="刷新列表">
+                        <i class="fas fa-rotate-right"></i>
+                    </button>
+                    <button class="secondary-btn" id="newFolderBtn" title="新建文件夹" style="display:none;">
+                        <i class="fas fa-folder-plus"></i>
+                        <span data-lang="new_folder">新建文件夹</span>
+                    </button>
+                    <button class="primary-btn" id="uploadBtn" title="上传文件">
+                        <i class="fas fa-cloud-arrow-up"></i>
+                        <span data-lang="upload_files">上传文件</span>
+                    </button>
+                    <button class="tool-btn lang-btn" id="langToggle" title="切换语言">
+                        <span id="langLabel">EN</span>
+                    </button>
+                    <button class="tool-btn" id="themeToggle" title="切换主题">
+                        <i class="fas fa-moon" id="themeIcon"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- 子栏：面包屑路径栏 + 统计信息 -->
+            <div class="subbar" id="subbar">
+                <div class="path-bar" id="pathBar" style="display:none;"></div>
+                <div class="category-heading" id="categoryHeading">
+                    <h2 id="currentCategoryTitle">图片</h2>
+                    <span class="item-total-pill" id="itemTotalPill">0 项</span>
                 </div>
             </div>
+
+            <!-- 批量操作浮动条 -->
+            <div class="batch-bar" id="batchBar" style="display:none;">
+                <div class="batch-left">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="selectAllCheckbox">
+                        <span data-lang="select_all">全选本页</span>
+                    </label>
+                    <span class="batch-count" id="batchCount">已选 0 项</span>
+                </div>
+                <div class="batch-actions">
+                    <button class="batch-btn" id="batchDownloadBtn">
+                        <i class="fas fa-download"></i>
+                        <span data-lang="download">下载</span>
+                    </button>
+                    <button class="batch-btn danger" id="batchDeleteBtn">
+                        <i class="fas fa-trash-can"></i>
+                        <span data-lang="delete">删除</span>
+                    </button>
+                    <button class="batch-btn ghost" id="exitSelectBtn">
+                        <i class="fas fa-xmark"></i>
+                        <span data-lang="cancel">取消</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 文件列表容器 -->
+            <div class="files-viewport" id="filesViewport">
+                <div class="grid-view active" id="gridView"></div>
+                <div class="list-view" id="listView"></div>
+            </div>
+
+            <!-- 分页底栏 -->
+            <footer class="pagination-bar" id="paginationBar" style="display:none;">
+                <div class="pagination-info" id="paginationInfo"></div>
+                <div class="pagination-controls" id="pagination"></div>
+            </footer>
+        </main>
+
+        <!-- 右侧文件预览抽屉 -->
+        <div class="drawer-backdrop" id="drawerBackdrop"></div>
+        <aside class="preview-drawer" id="previewContainer">
+            <div class="preview-header">
+                <div class="preview-title" id="previewTitle">
+                    <i class="fas fa-file"></i>
+                    <span id="fileName">--</span>
+                </div>
+                <div class="preview-header-actions">
+                    <button class="tool-btn" id="prevFileBtn" title="上一个 (←)" style="display:none;">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <button class="tool-btn" id="nextFileBtn" title="下一个 (→)" style="display:none;">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                    <button class="tool-btn" id="closePreview" title="关闭 (Esc)">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="preview-content" id="previewContent"></div>
+        </aside>
+    </div>
+
+    <!-- 全局拖拽上传提示蒙层 -->
+    <div class="global-drop-overlay" id="globalDropOverlay">
+        <div class="drop-overlay-card">
+            <i class="fas fa-cloud-arrow-up"></i>
+            <p data-lang="drop_anywhere">松开鼠标即可上传文件到设备</p>
         </div>
+    </div>
 
-        <!-- 主内容区 -->
-        <div class="content">
-            <div class="content-header">
-                <div class="header-left">
-                    <div class="view-toggle">
-                        <div class="view-btn active" id="gridBtn">
-                            <i class="fas fa-th"></i>
-                        </div>
-                        <div class="view-btn" id="listBtn">
-                            <i class="fas fa-list"></i>
-                        </div>
+    <!-- 右键上下文菜单 -->
+    <div class="context-menu" id="contextMenu">
+        <button class="ctx-item" data-action="preview"><i class="fas fa-eye"></i><span data-lang="ctx_open">打开 / 预览</span></button>
+        <button class="ctx-item" data-action="download"><i class="fas fa-download"></i><span data-lang="download">下载</span></button>
+        <button class="ctx-item" data-action="rename"><i class="fas fa-pen"></i><span data-lang="rename">重命名</span></button>
+        <button class="ctx-item" data-action="copy_path"><i class="fas fa-copy"></i><span data-lang="copy_path">复制路径</span></button>
+        <div class="ctx-divider"></div>
+        <button class="ctx-item danger" data-action="delete"><i class="fas fa-trash-can"></i><span data-lang="delete">删除</span></button>
+    </div>
+
+    <!-- 上传模态框 -->
+    <div class="modal-backdrop" id="uploadPanel">
+        <div class="modal-card modal-lg">
+            <div class="modal-header">
+                <h3 class="modal-title"><i class="fas fa-cloud-arrow-up"></i> <span data-lang="upload_files">上传文件</span></h3>
+                <button class="tool-btn" id="closeUpload"><i class="fas fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="upload-dest-bar">
+                    <i class="fas fa-folder-open"></i>
+                    <span data-lang="upload_target">目标目录：</span>
+                    <code id="uploadTargetPath">/sdcard/PC/image/</code>
+                </div>
+                <div class="upload-dropzone" id="uploadArea">
+                    <div class="dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></div>
+                    <div class="dropzone-text" data-lang="drag_and_drop">点击选择或拖拽文件到此处</div>
+                    <div class="dropzone-hint" id="uploadHint">支持多文件同时上传</div>
+                    <input type="file" id="fileInput" multiple hidden>
+                </div>
+                <div class="upload-queue" id="uploadQueue" style="display:none;"></div>
+                <div class="upload-progress-wrap" id="uploadProgress" style="display:none;">
+                    <div class="progress-head">
+                        <span id="uploadStatusLabel">正在上传...</span>
+                        <span id="progressText">0%</span>
                     </div>
-                    <div class="search-box">
-                        <i class="fas fa-search"></i>
-                        <input type="text" placeholder="搜索文件..." id="searchInput">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
                     </div>
                 </div>
-                <button class="upload-btn" id="uploadBtn">
-                    <i class="fas fa-cloud-upload-alt"></i>
-                    <span data-lang="upload_files">上传文件</span>
+            </div>
+            <div class="modal-footer">
+                <button class="secondary-btn" id="cancelUpload" data-lang="cancel">取消</button>
+                <button class="primary-btn" id="confirmUpload">
+                    <i class="fas fa-upload"></i>
+                    <span data-lang="start_upload">开始上传</span>
                 </button>
-            </div>
-
-            <!-- 路径导航栏 -->
-            <div class="path-bar" id="pathBar">
-                <div class="path-item" data-path="/">
-                    <i class="fas fa-home"></i>
-                    <span data-lang="home">主目录</span>
-                </div>
-            </div>
-
-            <!-- 文件区域 - 宫格视图 -->
-            <div class="files-container">
-                <div class="grid-view active" id="gridView">
-                    <!-- 动态生成宫格视图内容 -->
-                </div>
-
-                <!-- 文件区域 - 列表视图 -->
-                <div class="list-view" id="listView">
-                    <!-- 动态生成列表视图内容 -->
-                </div>
-            </div>
-
-            <!-- 分页控件 -->
-            <div class="pagination" id="pagination">
-                <button class="page-btn prev-btn disabled">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <!-- 页码按钮会由JS动态生成 -->
-                <button class="page-btn next-btn">
-                    <i class="fas fa-chevron-right"></i>
-                </button>
-            </div>
-            <!-- 文件预览区 -->
-            <div class="preview-container" id="previewContainer">
-                <div class="preview-header">
-                    <div class="preview-title" id="previewTitle">
-                        <i class="fas fa-file-image"></i>
-                        <span id="fileName">度假照片.jpg</span>
-                    </div>
-                    <div class="close-preview" id="closePreview">
-                        <i class="fas fa-times"></i>
-                    </div>
-                </div>
-                <div class="preview-content" id="previewContent">
-                    <!-- 预览内容由JS动态生成 -->
-                </div>
             </div>
         </div>
     </div>
-     <!-- 上传面板 -->
-    <div class="upload-panel" id="uploadPanel">
-        <div class="upload-container">
-            <div class="upload-header">
-                <div class="upload-title" data-lang="upload_files">上传文件</div>
-                <div class="close-upload" id="closeUpload">
-                    <i class="fas fa-times"></i>
-                </div>
+
+    <!-- 通用输入/确认模态框 -->
+    <div class="modal-backdrop" id="dialogModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title" id="dialogTitle">标题</h3>
+                <button class="tool-btn" id="dialogClose"><i class="fas fa-xmark"></i></button>
             </div>
-            <div class="upload-area" id="uploadArea">
-                <div class="upload-icon">
-                    <i class="fas fa-cloud-upload-alt"></i>
-                </div>
-                <div class="upload-text" data-lang="drag_and_drop">点击或拖拽文件到此处上传</div>
-                <div class="upload-hint" id="uploadHint" data-lang="allowed_file_types">允许的文件类型：所有类型</div>
-                <input type="file" class="file-input" id="fileInput" multiple>
+            <div class="modal-body">
+                <p class="dialog-message" id="dialogMessage" style="display:none;"></p>
+                <input type="text" class="dialog-input" id="dialogInput" style="display:none;" autocomplete="off">
             </div>
-            <div class="upload-btn-panel">
-                <button class="confirm-btn" id="confirmUpload" data-lang="start_upload">开始上传</button>
-                <button class="cancel-btn" id="cancelUpload" data-lang="cancel_upload">取消</button>
-            </div>
-            <div class="upload-progress" id="uploadProgress">
-                <div class="progress-bar">
-                    <div class="progress-fill" id="progressFill"></div>
-                </div>
-                <div class="progress-text" id="progressText">0%</div>
+            <div class="modal-footer">
+                <button class="secondary-btn" id="dialogCancel" data-lang="cancel">取消</button>
+                <button class="primary-btn" id="dialogConfirm" data-lang="confirm">确定</button>
             </div>
         </div>
     </div>
+
+    <!-- 图片全屏灯箱 -->
+    <div class="lightbox" id="lightbox">
+        <div class="lightbox-toolbar">
+            <span class="lightbox-title" id="lightboxTitle"></span>
+            <div class="lightbox-actions">
+                <button class="lightbox-btn" id="lightboxDownload" title="下载"><i class="fas fa-download"></i></button>
+                <button class="lightbox-btn" id="lightboxClose" title="关闭 (Esc)"><i class="fas fa-xmark"></i></button>
+            </div>
+        </div>
+        <button class="lightbox-nav prev" id="lightboxPrev"><i class="fas fa-chevron-left"></i></button>
+        <div class="lightbox-stage">
+            <img id="lightboxImg" alt="Preview" />
+        </div>
+        <button class="lightbox-nav next" id="lightboxNext"><i class="fas fa-chevron-right"></i></button>
+    </div>
+
+    <!-- Toast 通知容器 -->
+    <div class="toast-container" id="toastContainer"></div>
+
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 </body>
 

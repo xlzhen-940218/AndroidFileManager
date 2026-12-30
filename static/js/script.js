@@ -1,1425 +1,1691 @@
-// script.js
-// 全局变量
-const params = new URLSearchParams(window.location.search);
-const serial_id = params.get('id') || 'default';
+// script.js - Android File Manager Frontend
+(() => {
+    const params = new URLSearchParams(window.location.search);
+    let serialId = params.get('id') || '';
 
-var filesData = [];
-// 每页显示的文件数
-const itemsPerPage = 32;
-let currentPage = 1;
-let currentView = 'grid';
-let filteredFiles = [...filesData];
-let currentPreviewFile = null;
-let currentPath = ''; // 当前路径
-let pathHistory = []; // 路径历史
-let selectedFiles = [];
-let currentCategory = 'image';
-let currentUploadIndex = 0;
+    const ITEMS_PER_PAGE = 36;
+    const TEXT_EXTS = new Set([
+        '.txt', '.md', '.json', '.xml', '.log', '.csv', '.ini', '.conf', '.cfg',
+        '.yaml', '.yml', '.html', '.htm', '.css', '.js', '.ts', '.py', '.java',
+        '.kt', '.c', '.cpp', '.h', '.sh', '.bat', '.sql', '.properties', '.gradle'
+    ]);
 
-// 多语言支持
-let currentLang = 'zh-CN'; // 默认语言
-const langResources = {
-    'zh-CN': {
-        'title': '手机文件管理器',
-        'categories': '分类',
-        'images': '图片',
-        'videos': '视频',
-        'audios': '音频',
-        'documents': '文档',
-        'apk': '安装包',
-        'archives': '压缩包',
-        'file_manager': '文件管理',
-        'export_settings': '设置导出目录',
-        'search_placeholder': '搜索文件...',
-        'home': '主目录',
-        // 文件类型
-        'image': '图片',
-        'video': '视频',
-        'audio': '音频',
-        'document': '文档',
-        'apk': '安装包',
-        'zip': '压缩包',
-        'folder': '文件夹',
-        // 预览中的标签
-        'type': '类型',
-        'size': '大小',
-        'date': '创建日期',
-        'resolution': '分辨率',
-        'duration': '时长',
-        'location': '位置',
-        'download': '下载',
-        'rename': '重命名',
-        'delete': '删除',
-        'items_count': '包含项目',
-        'upload_files': '上传文件',
-        'drag_and_drop': '拖拽文件到此处上传',
-        'allowed_file_types': '允许的文件类型：',
-        'start_upload': '开始上传',
-        'cancel_upload': '取消上传'
-    },
-    'en': {
-        'title': 'Mobile File Manager',
-        'categories': 'Categories',
-        'images': 'Images',
-        'videos': 'Videos',
-        'audios': 'Audios',
-        'documents': 'Documents',
-        'apk': 'APK',
-        'archives': 'Archives',
-        'file_manager': 'File Manager',
-        'export_settings': 'Export Directory',
-        'search_placeholder': 'Search files...',
-        'home': 'Home',
-        // 文件类型
-        'image': 'Image',
-        'video': 'Video',
-        'audio': 'Audio',
-        'document': 'Document',
-        'apk': 'APK',
-        'zip': 'Archive',
-        'folder': 'Folder',
-        // 预览中的标签
-        'type': 'Type',
-        'size': 'Size',
-        'date': 'Date',
-        'resolution': 'Resolution',
-        'duration': 'Duration',
-        'location': 'Location',
-        'download': 'Download',
-        'rename': 'Rename',
-        'delete': 'Delete',
-        'items_count': 'Items',
-        'upload_files': 'Upload Files',
-        'drag_and_drop': 'Drag and drop files here to upload',
-        'allowed_file_types': 'Allowed file types: ',
-        'start_upload': 'Start Upload',
-        'cancel_upload': 'Cancel Upload'
-    }
-};
-
-// 翻译函数
-function t(key) {
-    return langResources[currentLang][key] || key;
-}
-
-// 检测并设置语言
-function detectAndSetLanguage() {
-    const userLang = navigator.language || navigator.userLanguage;
-    // 支持的语言列表
-    const supportedLangs = ['zh-CN', 'en'];
-
-    // 检查完整匹配
-    if (supportedLangs.includes(userLang)) {
-        currentLang = userLang;
-    }
-    // 检查主要语言部分（如 zh、en）
-    else {
-        const primaryLang = userLang.split('-')[0];
-        const matchedLang = supportedLangs.find(lang => lang.startsWith(primaryLang));
-        if (matchedLang) {
-            currentLang = matchedLang;
-        }
-    }
-
-    // 设置HTML lang属性
-    document.documentElement.lang = currentLang;
-
-    // 应用翻译
-    applyTranslations();
-}
-
-// 应用翻译到页面元素
-function applyTranslations() {
-    // 设置页面标题
-    document.title = t('title');
-
-    // 翻译所有带有data-lang属性的元素
-    const elements = document.querySelectorAll('[data-lang]');
-    elements.forEach(el => {
-        const key = el.getAttribute('data-lang');
-        if (key) {
-            el.textContent = t(key);
-        }
-    });
-
-    // 翻译输入框placeholder
-    const searchInput = document.getElementById('searchInput');
-    if (searchInput) {
-        searchInput.placeholder = t('search_placeholder');
-    }
-
-    // 重新渲染文件列表（如果需要）
-    if (filteredFiles.length > 0) {
-        renderFiles();
-    }
-}
-
-// DOM 元素
-const gridView = document.getElementById('gridView');
-const listView = document.getElementById('listView');
-const pagination = document.getElementById('pagination');
-const searchInput = document.getElementById('searchInput');
-const gridBtn = document.getElementById('gridBtn');
-const listBtn = document.getElementById('listBtn');
-const previewContainer = document.getElementById('previewContainer');
-const previewContent = document.getElementById('previewContent');
-const previewTitle = document.getElementById('previewTitle');
-const fileName = document.getElementById('fileName');
-const closePreview = document.getElementById('closePreview');
-const pathBar = document.getElementById('pathBar');
-const uploadBtn = document.getElementById('uploadBtn');
-const uploadPanel = document.getElementById('uploadPanel');
-const closeUpload = document.getElementById('closeUpload');
-const uploadArea = document.getElementById('uploadArea');
-const fileInput = document.getElementById('fileInput');
-const confirmUpload = document.getElementById('confirmUpload');
-const cancelUpload = document.getElementById('cancelUpload');
-const uploadHint = document.getElementById('uploadHint');
-const uploadProgress = document.getElementById('uploadProgress');
-const progressFill = document.getElementById('progressFill');
-const progressText = document.getElementById('progressText');
-const exportPath = document.getElementById('exportPath');
-
-// 初始化函数
-function init() {
-    // 检测并设置语言
-    detectAndSetLanguage();
-
-    // 获取设备信息
-    fetchDeviceInfo();
-    fetchStorageInfo();
-
-    pathBar.style.display = 'none'; // 初始隐藏路径导航栏
-
-    // 设置事件监听器
-    setupEventListeners();
-}
-
-function fetchStorageInfo() {
-    fetch('/api/storagedir', {
-        method: 'GET'
-    })
-        .then(response => response.json())
-        .then(data => {
-            exportPath.innerText = data.storage_dir;
-        })
-        .catch(error => {
-            console.error('获取存储信息失败:', error);
-        });
-}
-
-// 获取设备信息
-function fetchDeviceInfo() {
-    fetch('/api/device_info', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-        },
-        body: JSON.stringify({ 'id': serial_id })
-    })
-        .then(response => response.json())
-        .then(data => {
-            // 更新设备信息
-            const deviceNameEl = document.querySelector('.device-name');
-            deviceNameEl.textContent = data.phone_name;
-
-            const phoneCover = document.getElementById('phone-cover');
-            phoneCover.src = data.cover_img;
-
-            const storageEl = document.querySelector('.storage');
-            storageEl.textContent = `${data.storage_use_size}GB 可用 / ${data.storage_total_size}GB`;
-
-            // 更新电池状态
-            updateBattery(data.battery_use);
-
-            // 获取图片
-            getImages();
-        })
-        .catch(error => {
-            console.error('获取设备信息失败:', error);
-            // 使用模拟数据
-            updateBattery(78);
-            getImages();
-        });
-}
-
-function deleteFile(_data) {
-    fetch(`/api/delete_file?id=${serial_id}&data=${_data}`, {
-        method: 'GET'
-    })
-        .then(response => response.json())
-        .then(data => {
-            previewContainer.classList.remove('active');
-
-            setTimeout(() => {
-                switch (currentCategory) {
-                    case 'image':
-                        getImages();
-                        break;
-                    case 'video':
-                        getVideos();
-                        break;
-                    case 'audio':
-                        getAudios();
-                        break;
-                    case 'document':
-                        getDocuments('document');
-                        break;
-                    case 'apk':
-                        getDocuments('apk');
-                        break;
-                    case 'zip':
-                        getDocuments('zip');
-                        break;
-                    case 'all':
-                        pathBar.style.display = '';
-                        //currentPath = '';
-                        pathHistory = [];
-                        renderPathBar();
-                        navigateToPath(currentPath);
-                        break;
-                }
-            }, 500);
-
-        })
-        .catch(error => {
-            console.error('删除文件请求失败:', error);
-        });
-}
-
-function renameFile(old_path, current_name) {
-    const new_name = prompt(`请输入新的文件名（当前名称：${current_name}）:`, current_name);
-    
-    if (!new_name || new_name.trim() === '' || new_name === current_name) {
-        return;
-    }
-    
-    const encoded_old_path = encodeURIComponent(old_path);
-    const encoded_new_name = encodeURIComponent(new_name.trim());
-    
-    fetch(`/api/rename_file?id=${serial_id}&old_path=${encoded_old_path}&new_name=${encoded_new_name}`, {
-        method: 'GET'
-    })
-        .then(response => response.json())
-        .then(data => {
-            if (data.error) {
-                alert(`重命名失败: ${data.error}`);
-                return;
-            }
-            
-            alert('文件重命名成功！');
-            previewContainer.classList.remove('active');
-            
-            setTimeout(() => {
-                switch (currentCategory) {
-                    case 'image':
-                        getImages();
-                        break;
-                    case 'video':
-                        getVideos();
-                        break;
-                    case 'audio':
-                        getAudios();
-                        break;
-                    case 'document':
-                        getDocuments('document');
-                        break;
-                    case 'apk':
-                        getDocuments('apk');
-                        break;
-                    case 'zip':
-                        getDocuments('zip');
-                        break;
-                    case 'all':
-                        pathBar.style.display = '';
-                        pathHistory = [];
-                        renderPathBar();
-                        navigateToPath(currentPath);
-                        break;
-                }
-            }, 500);
-        })
-        .catch(error => {
-            console.error('重命名文件请求失败:', error);
-            alert('重命名请求失败，请检查网络连接');
-        });
-}
-
-// 更新电池状态
-function updateBattery(percent) {
-    const batteryElement = document.getElementById('battery-level');
-    const textElement = document.getElementById('battery-text');
-
-    // 更新电量百分比
-    batteryElement.style.setProperty('--battery-level', percent);
-    textElement.textContent = percent + '%';
-
-    // 根据电量设置颜色
-    let color;
-    if (percent <= 20) color = '#ff4d4f';    // 红色
-    else if (percent <= 40) color = '#faad14'; // 黄色
-    else color = '#52c41a';                  // 绿色
-
-    batteryElement.style.setProperty('--battery-color', color);
-}
-
-
-// 更新上传提示
-function updateUploadHint() {
-    const typeNames = {
-        'image': 'Photos (JPG, PNG, GIF)',
-        'video': 'Videos (MP4, MOV, AVI)',
-        'audio': 'Audios (MP3, WAV)',
-        'document': 'Documents (PDF, DOC, DOCX)',
-        'apk': 'Apks (APK)',
-        'zip': 'Archives (ZIP, RAR)',
-        'all': 'All Types'
+    const state = {
+        lang: localStorage.getItem('afm_lang') || ((navigator.language || '').startsWith('zh') ? 'zh-CN' : 'en'),
+        theme: localStorage.getItem('afm_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+        category: 'image',
+        view: localStorage.getItem('afm_view') || 'grid',
+        sortField: 'date',
+        sortDesc: true,
+        search: '',
+        currentPage: 1,
+        currentPath: '/sdcard/',
+        files: [],
+        filteredFiles: [],
+        selectedPaths: new Set(),
+        selectMode: false,
+        previewFile: null,
+        lightboxFiles: [],
+        lightboxIndex: -1,
+        uploadQueue: [],
+        uploading: false,
+        contextFile: null,
+        loading: false,
+        storageDir: ''
     };
 
-    uploadHint.textContent = `Allowed file types: ${typeNames[currentCategory] || 'All Types'}`;
-}
-
-// 获取图片文件
-function getImages() {
-    fetch(`/api/get_images?id=${serial_id}`)
-        .then(response => response.json())
-        .then(data => {
-            // 更新上传提示
-            updateUploadHint();
-            filesData = [];
-            currentPage = 1; // 重置当前页码
-            // 处理返回的文件数据
-            data.forEach(file => {
-                const thumbnail_url = `/api/thumbnail?file_path=${encodeURIComponent(file._data)}&category=images&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                const url = `/api/file?file_path=${encodeURIComponent(file._data)}&category=images&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                filesData.push({
-                    id: file._id,
-                    data: file._data,
-                    name: file._display_name,
-                    size: formatFileSize(file._size),
-                    type: "image",
-                    mime_type: file.mime_type,
-                    date: formatTimestamp(file.date_added),
-                    thumbnail: thumbnail_url,
-                    previewUrl: url,
-                    path: file.path,
-                    width: file.width,
-                    height: file.height
-                });
-            });
-
-            // 更新文件列表
-            filteredFiles = [...filesData];
-            renderFiles();
-        })
-        .catch(error => {
-            console.error('获取图片失败:', error);
-        });
-}
-
-// 获取图片文件
-function getVideos() {
-    fetch(`/api/get_videos?id=${serial_id}`)
-        .then(response => response.json())
-        .then(data => {
-            filesData = [];
-            currentPage = 1; // 重置当前页码
-            // 处理返回的文件数据
-            data.forEach(file => {
-                const thumbnail_url = `/api/thumbnail?file_path=${encodeURIComponent(file._data)}&category=video&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                const url = `/api/file?file_path=${encodeURIComponent(file._data)}&category=video&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                filesData.push({
-                    id: file._id,
-                    data: file._data,
-                    name: file._display_name,
-                    size: formatFileSize(file._size),
-                    type: "video",
-                    mime_type: file.mime_type,
-                    date: formatTimestamp(file.date_added),
-                    thumbnail: thumbnail_url,
-                    previewUrl: url,
-                    path: file.path,
-                    width: file.width,
-                    height: file.height
-                });
-            });
-
-            // 更新文件列表
-            filteredFiles = [...filesData];
-            renderFiles();
-        })
-        .catch(error => {
-            console.error('获取视频失败:', error);
-        });
-}
-
-// 获取音频文件
-function getAudios() {
-    fetch(`/api/get_audios?id=${serial_id}`)
-        .then(response => response.json())
-        .then(data => {
-            filesData = [];
-            currentPage = 1; // 重置当前页码
-            // 处理返回的文件数据
-            data.forEach(file => {
-                const url = `/api/file?file_path=${encodeURIComponent(file._data)}&category=audio&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                filesData.push({
-                    id: file._id,
-                    data: file._data,
-                    name: file._display_name,
-                    size: formatFileSize(file._size),
-                    type: "audio",
-                    mime_type: file.mime_type,
-                    date: formatTimestamp(file.date_added),
-                    previewUrl: url,
-                    path: file.path
-                });
-            });
-
-            // 更新文件列表
-            filteredFiles = [...filesData];
-            renderFiles();
-        })
-        .catch(error => {
-            console.error('获取音频失败:', error);
-        });
-}
-
-// 获取文档文件
-function getDocuments(documentType) {
-    fetch(`/api/get_documents?id=${serial_id}&document_type=${documentType}`)
-        .then(response => response.json())
-        .then(data => {
-            filesData = [];
-            currentPage = 1; // 重置当前页码
-            // 处理返回的文件数据
-            data.forEach(file => {
-                // 对于文档，使用预览API，避免下载
-                const previewUrl = `/api/preview?file_path=${encodeURIComponent(file._data)}&category=${documentType}&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                const downloadUrl = `/api/file?file_path=${encodeURIComponent(file._data)}&category=${documentType}&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                filesData.push({
-                    id: file._id,
-                    data: file._data,
-                    name: file._display_name,
-                    size: formatFileSize(file._size),
-                    type: documentType,
-                    mime_type: file.mime_type,
-                    date: formatTimestamp(file.date_added),
-                    previewUrl: previewUrl,
-                    downloadUrl: downloadUrl,
-                    path: file.path
-                });
-            });
-
-            // 更新文件列表
-            filteredFiles = [...filesData];
-            renderFiles();
-        })
-        .catch(error => {
-            console.error('获取文档失败:', error);
-        });
-}
-
-function getFileCategory(file) {
-    const mimeType = file.mime_type;
-    if (mimeType.startsWith("image/")) {
-        return "images";
-    } else if (mimeType.startsWith("video/")) {
-        return "videos";
-    } else if (mimeType.startsWith("audio/")) {
-        return "audios";
-    } else {
-        return "documents";
-    }
-}
-
-// 渲染路径导航栏
-function renderPathBar() {
-    pathBar.innerHTML = '';
-
-    // 分割路径
-    const pathParts = currentPath.split('/').filter(part => part !== '');
-
-    // 添加主目录
-    const homeItem = document.createElement('div');
-    homeItem.className = 'path-item';
-    homeItem.dataset.path = '/';
-    homeItem.innerHTML = `<i class="fas fa-home"></i><span>${t('home')}</span>`;
-    homeItem.addEventListener('click', () => navigateToPath('/sdcard/'));
-    pathBar.appendChild(homeItem);
-
-    // 添加路径部分
-    let currentPathStr = '';
-    for (let i = 0; i < pathParts.length; i++) {
-        currentPathStr += '/' + pathParts[i];
-
-        const separator = document.createElement('div');
-        separator.className = 'path-separator';
-        separator.innerHTML = '<i class="fas fa-chevron-right"></i>';
-        pathBar.appendChild(separator);
-
-        const pathItem = document.createElement('div');
-        pathItem.className = 'path-item';
-        if (i === pathParts.length - 1) {
-            pathItem.classList.add('current');
+    const i18n = {
+        'zh-CN': {
+            title: 'Android 文件管理',
+            switch_device: '切换设备',
+            storage: '存储空间',
+            categories: '媒体与分类',
+            device_storage: '设备存储',
+            images: '图片',
+            videos: '视频',
+            audios: '音频',
+            documents: '文档',
+            apk: '安装包',
+            archives: '压缩包',
+            file_manager: '文件管理',
+            export_settings: '本地缓存目录',
+            sort_date: '按时间',
+            sort_name: '按名称',
+            sort_size: '按大小',
+            search_placeholder: '搜索当前列表... ( / )',
+            new_folder: '新建文件夹',
+            upload_files: '上传文件',
+            select_all: '全选本页',
+            download: '下载',
+            rename: '重命名',
+            delete: '删除',
+            cancel: '取消',
+            confirm: '确定',
+            home: '内部存储',
+            type: '类型',
+            size: '大小',
+            date: '时间',
+            resolution: '分辨率',
+            duration: '时长',
+            location: '路径',
+            image: '图片',
+            video: '视频',
+            audio: '音频',
+            document: '文档',
+            zip: '压缩包',
+            folder: '文件夹',
+            file: '文件',
+            ctx_open: '打开 / 预览',
+            copy_path: '复制路径',
+            drop_anywhere: '松开鼠标即可上传文件到设备',
+            upload_target: '目标目录：',
+            drag_and_drop: '点击选择或拖拽文件到此处',
+            start_upload: '开始上传',
+            empty_title: '暂无文件',
+            empty_desc: '当前目录或分类下没有找到任何文件，你可以点击上方按钮上传文件。',
+            empty_search: '未找到匹配的文件，请尝试其他关键词。',
+            items_unit: (n) => `${n} 项`,
+            selected_unit: (n) => `已选 ${n} 项`,
+            page_info: (s, e, total) => `显示 ${s}–${e} / 共 ${total} 项`,
+            storage_caption: (u, t, a) => `已用 ${u} GB / ${t} GB（可用 ${a} GB）`,
+            copied: '已复制到剪贴板',
+            delete_confirm_title: '确认删除',
+            delete_confirm_msg: (name) => `确定要从设备永久删除 “${name}” 吗？此操作无法撤销。`,
+            batch_delete_msg: (n) => `确定要从设备永久删除选中的 ${n} 个项目吗？此操作无法撤销。`,
+            rename_title: '重命名',
+            new_folder_title: '新建文件夹',
+            export_dir_title: '设置本地缓存/导出目录',
+            export_dir_desc: '预览与下载的文件会保存在此电脑目录中：',
+            upload_success: (n) => `成功上传 ${n} 个文件到设备`,
+            upload_fail: '上传失败',
+            delete_success: '删除成功',
+            rename_success: '重命名成功',
+            mkdir_success: '文件夹创建成功',
+            export_updated: '本地目录已更新',
+            no_device: '未指定设备，正在返回连接页...',
+            text_truncated: '文件较大，仅展示前 512KB 内容',
+            open_new_tab: '在新标签页打开',
+            copy_content: '复制内容',
+            click_zoom: '点击放大查看'
+        },
+        'en': {
+            title: 'Android File Manager',
+            switch_device: 'Switch Device',
+            storage: 'Storage',
+            categories: 'Media & Categories',
+            device_storage: 'Device Storage',
+            images: 'Images',
+            videos: 'Videos',
+            audios: 'Audios',
+            documents: 'Documents',
+            apk: 'APKs',
+            archives: 'Archives',
+            file_manager: 'File Manager',
+            export_settings: 'Local Cache Dir',
+            sort_date: 'Date',
+            sort_name: 'Name',
+            sort_size: 'Size',
+            search_placeholder: 'Search files... ( / )',
+            new_folder: 'New Folder',
+            upload_files: 'Upload',
+            select_all: 'Select Page',
+            download: 'Download',
+            rename: 'Rename',
+            delete: 'Delete',
+            cancel: 'Cancel',
+            confirm: 'Confirm',
+            home: 'Internal Storage',
+            type: 'Type',
+            size: 'Size',
+            date: 'Date',
+            resolution: 'Resolution',
+            duration: 'Duration',
+            location: 'Path',
+            image: 'Image',
+            video: 'Video',
+            audio: 'Audio',
+            document: 'Document',
+            zip: 'Archive',
+            folder: 'Folder',
+            file: 'File',
+            ctx_open: 'Open / Preview',
+            copy_path: 'Copy Path',
+            drop_anywhere: 'Drop files anywhere to upload to device',
+            upload_target: 'Destination:',
+            drag_and_drop: 'Click or drag files here to upload',
+            start_upload: 'Start Upload',
+            empty_title: 'No Files Found',
+            empty_desc: 'There are no files in this category or folder yet.',
+            empty_search: 'No files match your search query.',
+            items_unit: (n) => `${n} items`,
+            selected_unit: (n) => `${n} selected`,
+            page_info: (s, e, total) => `Showing ${s}–${e} of ${total}`,
+            storage_caption: (u, t, a) => `Used ${u} GB / ${t} GB (${a} GB free)`,
+            copied: 'Copied to clipboard',
+            delete_confirm_title: 'Confirm Delete',
+            delete_confirm_msg: (name) => `Permanently delete "${name}" from the device? This cannot be undone.`,
+            batch_delete_msg: (n) => `Permanently delete ${n} selected items from the device?`,
+            rename_title: 'Rename',
+            new_folder_title: 'New Folder',
+            export_dir_title: 'Local Cache / Export Directory',
+            export_dir_desc: 'Previewed and downloaded files are stored locally at:',
+            upload_success: (n) => `Uploaded ${n} file(s) to device`,
+            upload_fail: 'Upload failed',
+            delete_success: 'Deleted successfully',
+            rename_success: 'Renamed successfully',
+            mkdir_success: 'Folder created',
+            export_updated: 'Directory updated',
+            no_device: 'No device specified, redirecting...',
+            text_truncated: 'File is large; showing first 512KB only',
+            open_new_tab: 'Open in new tab',
+            copy_content: 'Copy text',
+            click_zoom: 'Click to zoom'
         }
-        pathItem.dataset.path = currentPathStr;
-        if (pathItem.dataset.path === '/sdcard') {
-            pathItem.dataset.path = '/sdcard/';
-        }
-        pathItem.textContent = pathParts[i];
-        pathItem.addEventListener('click', (self) => {
-            console.log(`Navigating to: ${self.target.dataset.path}`);
-            // 点击路径部分时导航到对应路径
-            navigateToPath(self.target.dataset.path);
-        });
-        pathBar.appendChild(pathItem);
-    }
-}
+    };
 
-// 获取音频文件
-function getFiles(path = '/sdcard/') {
-    fetch(`/api/get_files?id=${serial_id}&path=${encodeURIComponent(path)}`)
-        .then(response => response.json())
-        .then(data => {
-            filesData = [];
-            currentPage = 1; // 重置当前页码
-            // 处理返回的文件数据
-            data.forEach(file => {
-                var thumbnail_url = null;
-                var category = null;
-                if (file.mime_type != "inode/directory") {
-                    category = getFileCategory(file);
-                    if (category === "images" || category === "videos") {
-                        thumbnail_url = `/api/thumbnail?file_path=${encodeURIComponent(file._data)}&category=${category}&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
+    const t = (key, ...args) => {
+        const entry = i18n[state.lang][key];
+        return typeof entry === 'function' ? entry(...args) : (entry || key);
+    };
+
+    // DOM 引用
+    const $ = (id) => document.getElementById(id);
+    const els = {
+        sidebar: $('sidebar'),
+        sidebarOverlay: $('sidebarOverlay'),
+        mobileMenuBtn: $('mobileMenuBtn'),
+        phoneThumb: $('phoneThumb'),
+        phoneCover: $('phone-cover'),
+        thumbFallback: $('thumbFallback'),
+        deviceName: $('deviceName'),
+        androidBadge: $('androidBadge'),
+        batteryIcon: $('batteryIcon'),
+        batteryText: $('battery-text'),
+        storagePercent: $('storagePercent'),
+        storageBarFill: $('storageBarFill'),
+        storageCaption: $('storageCaption'),
+        exportSettingsBtn: $('exportSettingsBtn'),
+        exportPath: $('exportPath'),
+        gridBtn: $('gridBtn'),
+        listBtn: $('listBtn'),
+        sortField: $('sortField'),
+        sortOrderBtn: $('sortOrderBtn'),
+        sortOrderIcon: $('sortOrderIcon'),
+        searchInput: $('searchInput'),
+        clearSearchBtn: $('clearSearchBtn'),
+        selectModeBtn: $('selectModeBtn'),
+        refreshFilesBtn: $('refreshFilesBtn'),
+        newFolderBtn: $('newFolderBtn'),
+        uploadBtn: $('uploadBtn'),
+        langToggle: $('langToggle'),
+        langLabel: $('langLabel'),
+        themeToggle: $('themeToggle'),
+        themeIcon: $('themeIcon'),
+        pathBar: $('pathBar'),
+        categoryHeading: $('categoryHeading'),
+        currentCategoryTitle: $('currentCategoryTitle'),
+        itemTotalPill: $('itemTotalPill'),
+        batchBar: $('batchBar'),
+        selectAllCheckbox: $('selectAllCheckbox'),
+        batchCount: $('batchCount'),
+        batchDownloadBtn: $('batchDownloadBtn'),
+        batchDeleteBtn: $('batchDeleteBtn'),
+        exitSelectBtn: $('exitSelectBtn'),
+        filesViewport: $('filesViewport'),
+        gridView: $('gridView'),
+        listView: $('listView'),
+        paginationBar: $('paginationBar'),
+        paginationInfo: $('paginationInfo'),
+        pagination: $('pagination'),
+        drawerBackdrop: $('drawerBackdrop'),
+        previewContainer: $('previewContainer'),
+        previewTitle: $('previewTitle'),
+        previewContent: $('previewContent'),
+        prevFileBtn: $('prevFileBtn'),
+        nextFileBtn: $('nextFileBtn'),
+        closePreview: $('closePreview'),
+        globalDropOverlay: $('globalDropOverlay'),
+        contextMenu: $('contextMenu'),
+        uploadPanel: $('uploadPanel'),
+        closeUpload: $('closeUpload'),
+        cancelUpload: $('cancelUpload'),
+        confirmUpload: $('confirmUpload'),
+        uploadTargetPath: $('uploadTargetPath'),
+        uploadArea: $('uploadArea'),
+        fileInput: $('fileInput'),
+        uploadQueue: $('uploadQueue'),
+        uploadProgress: $('uploadProgress'),
+        uploadStatusLabel: $('uploadStatusLabel'),
+        progressFill: $('progressFill'),
+        progressText: $('progressText'),
+        dialogModal: $('dialogModal'),
+        dialogTitle: $('dialogTitle'),
+        dialogClose: $('dialogClose'),
+        dialogMessage: $('dialogMessage'),
+        dialogInput: $('dialogInput'),
+        dialogCancel: $('dialogCancel'),
+        dialogConfirm: $('dialogConfirm'),
+        lightbox: $('lightbox'),
+        lightboxTitle: $('lightboxTitle'),
+        lightboxImg: $('lightboxImg'),
+        lightboxPrev: $('lightboxPrev'),
+        lightboxNext: $('lightboxNext'),
+        lightboxClose: $('lightboxClose'),
+        lightboxDownload: $('lightboxDownload'),
+        toastContainer: $('toastContainer')
+    };
+
+    // ================= 工具函数 =================
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+        const iconMap = {
+            success: 'fa-circle-check',
+            error: 'fa-circle-exclamation',
+            info: 'fa-circle-info'
+        };
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.innerHTML = `<i class="fas ${iconMap[type] || iconMap.info}"></i><span>${escapeHtml(message)}</span>`;
+        els.toastContainer.appendChild(toast);
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(8px)';
+            toast.style.transition = 'all 0.2s ease';
+            setTimeout(() => toast.remove(), 220);
+        }, 3000);
+    }
+
+    async function copyToClipboard(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast(t('copied'), 'success');
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            showToast(t('copied'), 'success');
+        }
+    }
+
+    function formatFileSize(bytes) {
+        const num = Number(bytes) || 0;
+        if (num < 1024) return `${num} B`;
+        if (num < 1024 ** 2) return `${(num / 1024).toFixed(1)} KB`;
+        if (num < 1024 ** 3) return `${(num / 1024 ** 2).toFixed(2)} MB`;
+        return `${(num / 1024 ** 3).toFixed(2)} GB`;
+    }
+
+    function formatDate(ts) {
+        const sec = Number(ts) || 0;
+        if (!sec) return '--';
+        const d = new Date(sec * 1000);
+        if (Number.isNaN(d.getTime())) return '--';
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        return `${y}-${m}-${day} ${hh}:${mm}`;
+    }
+
+    function formatDuration(ms) {
+        const totalSec = Math.floor((Number(ms) || 0) / 1000);
+        if (!totalSec) return '';
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        const pad = (v) => String(v).padStart(2, '0');
+        return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    }
+
+    function getExt(name) {
+        const idx = (name || '').lastIndexOf('.');
+        return idx >= 0 ? name.slice(idx).toLowerCase() : '';
+    }
+
+    function inferType(file) {
+        if (file.is_dir || file.mime_type === 'inode/directory') return 'folder';
+        const mime = (file.mime_type || '').toLowerCase();
+        const ext = getExt(file._display_name || file.name);
+        if (mime.startsWith('image/') || ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic'].includes(ext)) return 'image';
+        if (mime.startsWith('video/') || ['.mp4', '.mkv', '.mov', '.avi', '.webm', '.flv', '.3gp'].includes(ext)) return 'video';
+        if (mime.startsWith('audio/') || ['.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a'].includes(ext)) return 'audio';
+        if (['.apk', '.apks', '.xapk'].includes(ext)) return 'apk';
+        if (['.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz'].includes(ext)) return 'zip';
+        if (['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.md', '.json', '.xml', '.csv', '.log'].includes(ext) || mime.startsWith('text/')) return 'document';
+        return 'file';
+    }
+
+    function getFileIconMeta(file) {
+        const ext = getExt(file.name);
+        switch (file.type) {
+            case 'folder': return { icon: 'fas fa-folder', cls: 'folder-color' };
+            case 'image': return { icon: 'fas fa-image', cls: 'image-color' };
+            case 'video': return { icon: 'fas fa-film', cls: 'video-color' };
+            case 'audio': return { icon: 'fas fa-music', cls: 'audio-color' };
+            case 'apk': return { icon: 'fas fa-cube', cls: 'apk-color' };
+            case 'zip': return { icon: 'fas fa-file-zipper', cls: 'zip-color' };
+            case 'document':
+                if (ext === '.pdf') return { icon: 'fas fa-file-pdf', cls: 'pdf-color' };
+                if (['.doc', '.docx'].includes(ext)) return { icon: 'fas fa-file-word', cls: 'video-color' };
+                if (['.xls', '.xlsx', '.csv'].includes(ext)) return { icon: 'fas fa-file-excel', cls: 'xls-color' };
+                if (['.ppt', '.pptx'].includes(ext)) return { icon: 'fas fa-file-powerpoint', cls: 'ppt-color' };
+                if (TEXT_EXTS.has(ext)) return { icon: 'fas fa-file-code', cls: 'txt-color' };
+                return { icon: 'fas fa-file-lines', cls: 'doc-color' };
+            default:
+                return { icon: 'fas fa-file', cls: 'txt-color' };
+        }
+    }
+
+    function buildUrls(file, category) {
+        const q = `id=${encodeURIComponent(serialId)}&file_path=${encodeURIComponent(file._data)}&category=${encodeURIComponent(category)}&file_name=${encodeURIComponent(file._display_name)}`;
+        return {
+            thumbnail: `/api/thumbnail?${q}`,
+            preview: `/api/preview?${q}`,
+            download: `/api/file?${q}&download=1`,
+            textPreview: `/api/text_preview?${q}`
+        };
+    }
+
+    function normalizeFiles(rawList, forcedCategory = null) {
+        return (rawList || []).map((raw) => {
+            const type = forcedCategory && forcedCategory !== 'all' ? forcedCategory : inferType(raw);
+            const catForCache = type === 'folder' ? 'folder' : `${type}s`;
+            const urls = buildUrls(raw, catForCache);
+            return {
+                id: raw._id || raw._data,
+                data: raw._data,
+                name: raw._display_name,
+                rawSize: Number(raw._size) || 0,
+                size: type === 'folder' ? '--' : formatFileSize(raw._size),
+                rawDate: Number(raw.date_added) || 0,
+                date: formatDate(raw.date_added),
+                type,
+                mime_type: raw.mime_type || 'application/octet-stream',
+                width: Number(raw.width) || 0,
+                height: Number(raw.height) || 0,
+                duration: Number(raw.duration) || 0,
+                path: raw.path || '/',
+                thumbnail: (type === 'image' || type === 'video') ? urls.thumbnail : null,
+                previewUrl: urls.preview,
+                downloadUrl: urls.download,
+                textPreviewUrl: urls.textPreview
+            };
+        });
+    }
+
+    // ================= 主题与语言 =================
+
+    function applyTheme() {
+        document.documentElement.setAttribute('data-theme', state.theme);
+        els.themeIcon.className = state.theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+        localStorage.setItem('afm_theme', state.theme);
+    }
+
+    function applyLanguage() {
+        document.documentElement.lang = state.lang;
+        document.title = t('title');
+        els.langLabel.textContent = state.lang === 'zh-CN' ? 'EN' : '中文';
+        els.searchInput.placeholder = t('search_placeholder');
+        document.querySelectorAll('[data-lang]').forEach((el) => {
+            const key = el.getAttribute('data-lang');
+            if (key && typeof i18n[state.lang][key] === 'string') {
+                el.textContent = i18n[state.lang][key];
+            }
+        });
+        updateCategoryHeading();
+        if (state.category === 'all') renderPathBar();
+        renderFiles();
+        updateBatchBar();
+        localStorage.setItem('afm_lang', state.lang);
+    }
+
+    // ================= 通用模态对话框 =================
+
+    function openDialog({ title, message = '', inputValue = null, placeholder = '', danger = false, selectStem = false }) {
+        return new Promise((resolve) => {
+            els.dialogTitle.textContent = title;
+            if (message) {
+                els.dialogMessage.textContent = message;
+                els.dialogMessage.style.display = 'block';
+            } else {
+                els.dialogMessage.style.display = 'none';
+            }
+
+            const hasInput = inputValue !== null;
+            if (hasInput) {
+                els.dialogInput.style.display = 'block';
+                els.dialogInput.value = inputValue;
+                els.dialogInput.placeholder = placeholder;
+            } else {
+                els.dialogInput.style.display = 'none';
+            }
+
+            els.dialogConfirm.className = danger ? 'primary-btn danger-btn' : 'primary-btn';
+            els.dialogModal.classList.add('active');
+
+            if (hasInput) {
+                setTimeout(() => {
+                    els.dialogInput.focus();
+                    if (selectStem) {
+                        const dot = inputValue.lastIndexOf('.');
+                        els.dialogInput.setSelectionRange(0, dot > 0 ? dot : inputValue.length);
+                    } else {
+                        els.dialogInput.select();
+                    }
+                }, 50);
+            }
+
+            const cleanup = (val) => {
+                els.dialogModal.classList.remove('active');
+                els.dialogConfirm.onclick = null;
+                els.dialogCancel.onclick = null;
+                els.dialogClose.onclick = null;
+                els.dialogInput.onkeydown = null;
+                resolve(val);
+            };
+
+            els.dialogConfirm.onclick = () => cleanup(hasInput ? els.dialogInput.value.trim() : true);
+            els.dialogCancel.onclick = () => cleanup(null);
+            els.dialogClose.onclick = () => cleanup(null);
+            els.dialogInput.onkeydown = (e) => {
+                if (e.key === 'Enter') cleanup(els.dialogInput.value.trim());
+                if (e.key === 'Escape') cleanup(null);
+            };
+        });
+    }
+
+    // ================= 设备信息与导出目录 =================
+
+    async function fetchDeviceInfo() {
+        try {
+            if (!serialId) {
+                const devResp = await fetch('/api/get_device');
+                const devData = await devResp.json();
+                if (devData.connected && devData.devices.length > 0) {
+                    serialId = devData.devices[0];
+                    window.history.replaceState({}, '', `/index.html?id=${encodeURIComponent(serialId)}`);
+                } else {
+                    showToast(t('no_device'), 'error');
+                    setTimeout(() => { window.location.href = '/'; }, 1200);
+                    return false;
+                }
+            }
+
+            const resp = await fetch('/api/device_info', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: serialId })
+            });
+            if (!resp.ok) throw new Error('Failed to load device info');
+            const data = await resp.json();
+
+            els.deviceName.textContent = data.phone_name || serialId;
+            if (data.android_version) {
+                els.androidBadge.textContent = `Android ${data.android_version}`;
+                els.androidBadge.style.display = 'inline-flex';
+            }
+
+            const total = Number(data.storage_total_size) || 0;
+            const used = Number(data.storage_use_size) || 0;
+            const avail = Number(data.storage_avail_size) || Math.max(0, +(total - used).toFixed(2));
+            const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
+            els.storagePercent.textContent = `${pct}%`;
+            els.storageBarFill.style.width = `${pct}%`;
+            els.storageCaption.textContent = t('storage_caption', used, total, avail);
+
+            const bat = Number(data.battery_use) || 0;
+            els.batteryText.textContent = `${bat}%`;
+            if (data.battery_charging) {
+                els.batteryIcon.className = 'fas fa-bolt';
+                els.batteryIcon.style.color = '#10b981';
+            } else if (bat <= 20) {
+                els.batteryIcon.className = 'fas fa-battery-quarter';
+                els.batteryIcon.style.color = '#ef4444';
+            } else if (bat <= 50) {
+                els.batteryIcon.className = 'fas fa-battery-half';
+                els.batteryIcon.style.color = '#f59e0b';
+            } else {
+                els.batteryIcon.className = 'fas fa-battery-three-quarters';
+                els.batteryIcon.style.color = '#10b981';
+            }
+
+            refreshPhoneThumb();
+            return true;
+        } catch (err) {
+            console.error(err);
+            els.deviceName.textContent = serialId || 'Unknown';
+            return true;
+        }
+    }
+
+    function refreshPhoneThumb() {
+        if (!serialId) return;
+        const img = new Image();
+        const url = `/screenshot/${encodeURIComponent(serialId)}?t=${Date.now()}`;
+        img.onload = () => {
+            els.phoneCover.src = url;
+            els.phoneCover.classList.add('visible');
+            els.thumbFallback.style.display = 'none';
+        };
+        img.src = url;
+    }
+
+    async function fetchStorageDir() {
+        try {
+            const resp = await fetch('/api/storagedir');
+            const data = await resp.json();
+            state.storageDir = data.storage_dir || '';
+            els.exportPath.textContent = state.storageDir;
+            els.exportPath.title = state.storageDir;
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    // ================= 数据加载 =================
+
+    function renderSkeletons() {
+        els.gridView.innerHTML = '';
+        els.listView.innerHTML = '';
+        els.paginationBar.style.display = 'none';
+        for (let i = 0; i < 12; i++) {
+            const sk = document.createElement('div');
+            sk.className = 'skeleton-card';
+            sk.innerHTML = `
+                <div class="skeleton-box skeleton-thumb"></div>
+                <div class="skeleton-box skeleton-line"></div>
+                <div class="skeleton-box skeleton-line short"></div>
+            `;
+            els.gridView.appendChild(sk);
+        }
+        for (let i = 0; i < 8; i++) {
+            const row = document.createElement('div');
+            row.className = 'list-item';
+            row.innerHTML = `
+                <div class="skeleton-box" style="width:42px;height:42px;border-radius:9px;"></div>
+                <div style="flex:1">
+                    <div class="skeleton-box skeleton-line" style="width:40%;"></div>
+                    <div class="skeleton-box skeleton-line short" style="width:20%;"></div>
+                </div>
+            `;
+            els.listView.appendChild(row);
+        }
+    }
+
+    function updateCategoryHeading() {
+        const titleMap = {
+            image: t('images'),
+            video: t('videos'),
+            audio: t('audios'),
+            document: t('documents'),
+            apk: t('apk'),
+            zip: t('archives'),
+            all: t('file_manager')
+        };
+        els.currentCategoryTitle.textContent = titleMap[state.category] || '';
+        els.itemTotalPill.textContent = t('items_unit', state.filteredFiles.length);
+    }
+
+    async function loadCurrentCategory(showSpin = false) {
+        if (!serialId) return;
+        state.loading = true;
+        state.selectedPaths.clear();
+        updateBatchBar();
+        if (showSpin) els.refreshFilesBtn.classList.add('spinning');
+        renderSkeletons();
+
+        let url = '';
+        switch (state.category) {
+            case 'image': url = `/api/get_images?id=${encodeURIComponent(serialId)}`; break;
+            case 'video': url = `/api/get_videos?id=${encodeURIComponent(serialId)}`; break;
+            case 'audio': url = `/api/get_audios?id=${encodeURIComponent(serialId)}`; break;
+            case 'document': url = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=document`; break;
+            case 'apk': url = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=apk`; break;
+            case 'zip': url = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=zip`; break;
+            case 'all': url = `/api/get_files?id=${encodeURIComponent(serialId)}&path=${encodeURIComponent(state.currentPath)}`; break;
+        }
+
+        try {
+            const resp = await fetch(url);
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.details || data.error || 'Load failed');
+
+            state.files = normalizeFiles(data, state.category === 'all' ? null : state.category);
+            const countEl = document.getElementById(`count-${state.category}`);
+            if (countEl) countEl.textContent = state.files.length;
+
+            state.currentPage = 1;
+            applyFilterAndSort();
+        } catch (err) {
+            console.error(err);
+            state.files = [];
+            state.filteredFiles = [];
+            renderFiles();
+            showToast(err.message || '加载文件列表失败', 'error');
+        } finally {
+            state.loading = false;
+            if (showSpin) setTimeout(() => els.refreshFilesBtn.classList.remove('spinning'), 300);
+        }
+    }
+
+    function applyFilterAndSort() {
+        const q = state.search.trim().toLowerCase();
+        let list = q
+            ? state.files.filter((f) => f.name.toLowerCase().includes(q) || f.type.includes(q))
+            : [...state.files];
+
+        const dir = state.sortDesc ? -1 : 1;
+        list.sort((a, b) => {
+            if (state.category === 'all' && (a.type === 'folder') !== (b.type === 'folder')) {
+                return a.type === 'folder' ? -1 : 1;
+            }
+            if (state.sortField === 'name') {
+                return a.name.localeCompare(b.name, undefined, { numeric: true }) * dir;
+            }
+            if (state.sortField === 'size') {
+                return (a.rawSize - b.rawSize) * dir;
+            }
+            return (a.rawDate - b.rawDate) * dir;
+        });
+
+        state.filteredFiles = list;
+        updateCategoryHeading();
+        renderFiles();
+    }
+
+    // ================= 路径面包屑 =================
+
+    function renderPathBar() {
+        els.pathBar.innerHTML = '';
+        const normalized = state.currentPath.replace(/\/+$/, '') || '/sdcard';
+        const parts = normalized.split('/').filter(Boolean);
+
+        const homeEl = document.createElement('div');
+        homeEl.className = `path-item ${normalized === '/sdcard' ? 'current' : ''}`;
+        homeEl.innerHTML = `<i class="fas fa-hard-drive"></i><span>${escapeHtml(t('home'))}</span>`;
+        if (normalized !== '/sdcard') {
+            homeEl.addEventListener('click', () => navigateToPath('/sdcard/'));
+        }
+        els.pathBar.appendChild(homeEl);
+
+        let acc = '';
+        parts.forEach((part, idx) => {
+            acc += '/' + part;
+            if (idx === 0 && part === 'sdcard') return; // 已由“内部存储”代表
+            const sep = document.createElement('span');
+            sep.className = 'path-sep';
+            sep.innerHTML = '<i class="fas fa-chevron-right"></i>';
+            els.pathBar.appendChild(sep);
+
+            const targetPath = acc + '/';
+            const item = document.createElement('div');
+            const isLast = idx === parts.length - 1;
+            item.className = `path-item ${isLast ? 'current' : ''}`;
+            item.textContent = part;
+            if (!isLast) {
+                item.addEventListener('click', () => navigateToPath(targetPath));
+            }
+            els.pathBar.appendChild(item);
+        });
+    }
+
+    function navigateToPath(path) {
+        state.currentPath = path.endsWith('/') ? path : `${path}/`;
+        renderPathBar();
+        loadCurrentCategory();
+    }
+
+    // ================= 渲染文件列表 =================
+
+    function getCurrentPageFiles() {
+        const start = (state.currentPage - 1) * ITEMS_PER_PAGE;
+        return state.filteredFiles.slice(start, start + ITEMS_PER_PAGE);
+    }
+
+    function renderFiles() {
+        const pageFiles = getCurrentPageFiles();
+        els.gridView.innerHTML = '';
+        els.listView.innerHTML = '';
+
+        els.filesViewport.classList.toggle('select-mode', state.selectMode);
+
+        if (pageFiles.length === 0) {
+            const emptyHtml = `
+                <div class="empty-state">
+                    <div class="empty-icon"><i class="fas fa-folder-open"></i></div>
+                    <h3>${escapeHtml(t('empty_title'))}</h3>
+                    <p>${escapeHtml(state.search ? t('empty_search') : t('empty_desc'))}</p>
+                </div>
+            `;
+            els.gridView.innerHTML = emptyHtml;
+            els.listView.innerHTML = emptyHtml;
+            els.paginationBar.style.display = 'none';
+            return;
+        }
+
+        if (state.view === 'grid') {
+            pageFiles.forEach((file) => els.gridView.appendChild(createGridCard(file)));
+        } else {
+            pageFiles.forEach((file) => els.listView.appendChild(createListRow(file)));
+        }
+
+        renderPagination();
+    }
+
+    function toggleSelection(file) {
+        if (state.selectedPaths.has(file.data)) {
+            state.selectedPaths.delete(file.data);
+        } else {
+            state.selectedPaths.add(file.data);
+        }
+        updateBatchBar();
+        renderFiles();
+    }
+
+    function updateBatchBar() {
+        const count = state.selectedPaths.size;
+        const show = state.selectMode || count > 0;
+        els.batchBar.style.display = show ? 'flex' : 'none';
+        els.selectModeBtn.classList.toggle('active', state.selectMode);
+        els.batchCount.textContent = t('selected_unit', count);
+
+        const pageFiles = getCurrentPageFiles();
+        const allSelected = pageFiles.length > 0 && pageFiles.every((f) => state.selectedPaths.has(f.data));
+        els.selectAllCheckbox.checked = allSelected;
+    }
+
+    function createGridCard(file) {
+        const card = document.createElement('div');
+        const isSelected = state.selectedPaths.has(file.data);
+        card.className = `file-card ${isSelected ? 'selected' : ''}`;
+
+        const iconMeta = getFileIconMeta(file);
+        const durStr = file.type === 'video' && file.duration ? formatDuration(file.duration) : '';
+
+        card.innerHTML = `
+            <div class="card-select-box" title="选择">${isSelected ? '<i class="fas fa-check"></i>' : ''}</div>
+            <div class="card-quick-actions">
+                ${file.type !== 'folder' ? '<button class="quick-btn dl" title="下载"><i class="fas fa-download"></i></button>' : ''}
+                <button class="quick-btn ren" title="重命名"><i class="fas fa-pen"></i></button>
+                <button class="quick-btn del" title="删除"><i class="fas fa-trash-can"></i></button>
+            </div>
+            <div class="thumbnail-container">
+                ${file.thumbnail
+                    ? `<img src="${file.thumbnail}" alt="${escapeHtml(file.name)}" class="thumbnail" loading="lazy">`
+                    : `<i class="${iconMeta.icon} file-icon ${iconMeta.cls}"></i>`}
+                ${file.type === 'video' ? `<span class="video-badge"><i class="fas fa-play"></i>${durStr ? ` ${durStr}` : ''}</span>` : ''}
+            </div>
+            <div class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
+            <div class="file-sub">
+                <span>${escapeHtml(file.size)}</span>
+                <span>${escapeHtml(t(file.type))}</span>
+            </div>
+        `;
+
+        // 缩略图加载失败时优雅降级为图标
+        const imgEl = card.querySelector('.thumbnail');
+        if (imgEl) {
+            imgEl.addEventListener('error', () => {
+                imgEl.replaceWith(Object.assign(document.createElement('i'), {
+                    className: `${iconMeta.icon} file-icon ${iconMeta.cls}`
+                }));
+            });
+        }
+
+        // 选择框点击
+        card.querySelector('.card-select-box').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleSelection(file);
+        });
+
+        // 快捷按钮
+        const dlBtn = card.querySelector('.quick-btn.dl');
+        if (dlBtn) dlBtn.addEventListener('click', (e) => { e.stopPropagation(); downloadFile(file); });
+        card.querySelector('.quick-btn.ren').addEventListener('click', (e) => { e.stopPropagation(); promptRename(file); });
+        card.querySelector('.quick-btn.del').addEventListener('click', (e) => { e.stopPropagation(); promptDelete(file); });
+
+        // 卡片点击
+        card.addEventListener('click', () => {
+            if (state.selectMode) {
+                toggleSelection(file);
+            } else if (file.type === 'folder') {
+                navigateToPath(file.data);
+            } else {
+                openPreview(file);
+            }
+        });
+
+        // 右键菜单
+        card.addEventListener('contextmenu', (e) => openContextMenu(e, file));
+        return card;
+    }
+
+    function createListRow(file) {
+        const row = document.createElement('div');
+        const isSelected = state.selectedPaths.has(file.data);
+        row.className = `list-item ${isSelected ? 'selected' : ''}`;
+        const iconMeta = getFileIconMeta(file);
+
+        row.innerHTML = `
+            <input type="checkbox" class="list-checkbox" ${isSelected ? 'checked' : ''}>
+            <div class="list-thumbnail">
+                ${file.thumbnail
+                    ? `<img src="${file.thumbnail}" alt="${escapeHtml(file.name)}" loading="lazy">`
+                    : `<i class="${iconMeta.icon} list-icon ${iconMeta.cls}"></i>`}
+            </div>
+            <div class="list-details">
+                <div class="list-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
+                <div class="list-info">
+                    <span>${escapeHtml(t(file.type))}</span>
+                    <span>${escapeHtml(file.size)}</span>
+                    <span>${escapeHtml(file.date)}</span>
+                </div>
+            </div>
+            <div class="list-actions">
+                ${file.type !== 'folder' ? '<button class="list-act-btn dl" title="下载"><i class="fas fa-download"></i></button>' : ''}
+                <button class="list-act-btn ren" title="重命名"><i class="fas fa-pen"></i></button>
+                <button class="list-act-btn del" title="删除"><i class="fas fa-trash-can"></i></button>
+            </div>
+        `;
+
+        const imgEl = row.querySelector('.list-thumbnail img');
+        if (imgEl) {
+            imgEl.addEventListener('error', () => {
+                imgEl.replaceWith(Object.assign(document.createElement('i'), {
+                    className: `${iconMeta.icon} list-icon ${iconMeta.cls}`
+                }));
+            });
+        }
+
+        row.querySelector('.list-checkbox').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleSelection(file);
+        });
+
+        const dlBtn = row.querySelector('.list-act-btn.dl');
+        if (dlBtn) dlBtn.addEventListener('click', (e) => { e.stopPropagation(); downloadFile(file); });
+        row.querySelector('.list-act-btn.ren').addEventListener('click', (e) => { e.stopPropagation(); promptRename(file); });
+        row.querySelector('.list-act-btn.del').addEventListener('click', (e) => { e.stopPropagation(); promptDelete(file); });
+
+        row.addEventListener('click', () => {
+            if (state.selectMode) {
+                toggleSelection(file);
+            } else if (file.type === 'folder') {
+                navigateToPath(file.data);
+            } else {
+                openPreview(file);
+            }
+        });
+
+        row.addEventListener('contextmenu', (e) => openContextMenu(e, file));
+        return row;
+    }
+
+    function renderPagination() {
+        const total = state.filteredFiles.length;
+        const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
+        if (totalPages <= 1) {
+            els.paginationBar.style.display = 'none';
+            return;
+        }
+        els.paginationBar.style.display = 'flex';
+        const start = (state.currentPage - 1) * ITEMS_PER_PAGE + 1;
+        const end = Math.min(total, state.currentPage * ITEMS_PER_PAGE);
+        els.paginationInfo.textContent = t('page_info', start, end, total);
+
+        els.pagination.innerHTML = '';
+        const addBtn = (html, page, disabled = false, active = false) => {
+            const btn = document.createElement('button');
+            btn.className = `page-btn ${disabled ? 'disabled' : ''} ${active ? 'active' : ''}`;
+            btn.innerHTML = html;
+            if (!disabled && !active) {
+                btn.addEventListener('click', () => {
+                    state.currentPage = page;
+                    renderFiles();
+                    els.filesViewport.scrollTop = 0;
+                });
+            }
+            els.pagination.appendChild(btn);
+        };
+
+        addBtn('<i class="fas fa-chevron-left"></i>', state.currentPage - 1, state.currentPage === 1);
+
+        const maxButtons = 5;
+        let startPage = Math.max(1, state.currentPage - 2);
+        let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+        startPage = Math.max(1, endPage - maxButtons + 1);
+
+        for (let p = startPage; p <= endPage; p++) {
+            addBtn(String(p), p, false, p === state.currentPage);
+        }
+
+        addBtn('<i class="fas fa-chevron-right"></i>', state.currentPage + 1, state.currentPage === totalPages);
+    }
+
+    // ================= 预览抽屉与灯箱 =================
+
+    function stopActiveMedia() {
+        els.previewContent.querySelectorAll('video, audio').forEach((m) => {
+            try { m.pause(); m.src = ''; } catch (_) {}
+        });
+    }
+
+    function closePreviewDrawer() {
+        stopActiveMedia();
+        state.previewFile = null;
+        els.previewContainer.classList.remove('active');
+        els.drawerBackdrop.classList.remove('active');
+    }
+
+    function getPreviewableFiles() {
+        return state.filteredFiles.filter((f) => f.type !== 'folder');
+    }
+
+    function navigatePreview(delta) {
+        if (!state.previewFile) return;
+        const list = getPreviewableFiles();
+        const idx = list.findIndex((f) => f.data === state.previewFile.data);
+        if (idx < 0) return;
+        const nextIdx = (idx + delta + list.length) % list.length;
+        openPreview(list[nextIdx]);
+    }
+
+    async function openPreview(file) {
+        stopActiveMedia();
+        state.previewFile = file;
+
+        const iconMeta = getFileIconMeta(file);
+        els.previewTitle.innerHTML = `<i class="${iconMeta.icon} ${iconMeta.cls}"></i><span title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>`;
+
+        const previewList = getPreviewableFiles();
+        const showNav = previewList.length > 1;
+        els.prevFileBtn.style.display = showNav ? 'inline-flex' : 'none';
+        els.nextFileBtn.style.display = showNav ? 'inline-flex' : 'none';
+
+        els.previewContent.innerHTML = '';
+
+        // 1. 媒体/文档预览区域
+        const ext = getExt(file.name);
+        if (file.type === 'image') {
+            const box = document.createElement('div');
+            box.className = 'preview-media-box';
+            const img = document.createElement('img');
+            img.src = file.previewUrl;
+            img.alt = file.name;
+            img.className = 'preview-image';
+            img.title = t('click_zoom');
+            img.addEventListener('click', () => openLightbox(file));
+            box.appendChild(img);
+            els.previewContent.appendChild(box);
+        } else if (file.type === 'video') {
+            const box = document.createElement('div');
+            box.className = 'preview-media-box';
+            box.innerHTML = `<video controls preload="metadata" class="preview-video"><source src="${file.previewUrl}" type="${escapeHtml(file.mime_type)}"></video>`;
+            els.previewContent.appendChild(box);
+        } else if (file.type === 'audio') {
+            const box = document.createElement('div');
+            box.className = 'preview-media-box preview-audio-box';
+            box.innerHTML = `
+                <div class="audio-disc"><i class="fas fa-music"></i></div>
+                <audio controls preload="metadata"><source src="${file.previewUrl}" type="${escapeHtml(file.mime_type)}"></audio>
+            `;
+            els.previewContent.appendChild(box);
+        } else if (ext === '.pdf') {
+            const box = document.createElement('div');
+            box.className = 'preview-media-box';
+            box.innerHTML = `<iframe src="${file.previewUrl}" class="preview-pdf-frame" title="${escapeHtml(file.name)}"></iframe>`;
+            els.previewContent.appendChild(box);
+        } else if (TEXT_EXTS.has(ext) || (file.mime_type && file.mime_type.startsWith('text/'))) {
+            const box = document.createElement('div');
+            box.className = 'preview-text-box';
+            box.innerHTML = `
+                <div class="preview-text-toolbar">
+                    <span id="textPreviewMeta">Loading...</span>
+                    <button class="copy-path-inline" id="copyTextBtn"><i class="fas fa-copy"></i> ${escapeHtml(t('copy_content'))}</button>
+                </div>
+                <pre class="preview-text-pre" id="textPreviewPre">...</pre>
+            `;
+            els.previewContent.appendChild(box);
+            fetch(file.textPreviewUrl)
+                .then((r) => r.json())
+                .then((res) => {
+                    if (state.previewFile !== file) return;
+                    const pre = box.querySelector('#textPreviewPre');
+                    const meta = box.querySelector('#textPreviewMeta');
+                    if (res.error) {
+                        pre.textContent = res.error;
+                        meta.textContent = 'Error';
+                    } else {
+                        pre.textContent = res.content;
+                        meta.textContent = res.truncated ? t('text_truncated') : formatFileSize(res.size);
+                        box.querySelector('#copyTextBtn').onclick = () => copyToClipboard(res.content);
+                    }
+                })
+                .catch(() => {
+                    const pre = box.querySelector('#textPreviewPre');
+                    if (pre) pre.textContent = 'Failed to load text preview.';
+                });
+        } else {
+            const box = document.createElement('div');
+            box.className = 'preview-media-box preview-hero-icon';
+            box.innerHTML = `
+                <i class="${iconMeta.icon} ${iconMeta.cls}"></i>
+                <div style="font-weight:600;word-break:break-all;">${escapeHtml(file.name)}</div>
+                <div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(file.size)}</div>
+            `;
+            els.previewContent.appendChild(box);
+        }
+
+        // 2. 元数据面板
+        const details = document.createElement('div');
+        details.className = 'preview-details';
+        const rows = [
+            [t('type'), t(file.type)],
+            [t('size'), file.size],
+            [t('date'), file.date]
+        ];
+        if (file.width && file.height) rows.push([t('resolution'), `${file.width} × ${file.height}`]);
+        if (file.duration) rows.push([t('duration'), formatDuration(file.duration)]);
+
+        rows.forEach(([label, val]) => {
+            const item = document.createElement('div');
+            item.className = 'detail-item';
+            item.innerHTML = `<span class="detail-label">${escapeHtml(label)}</span><span class="detail-value">${escapeHtml(val)}</span>`;
+            details.appendChild(item);
+        });
+
+        const pathRow = document.createElement('div');
+        pathRow.className = 'detail-item';
+        pathRow.innerHTML = `
+            <span class="detail-label">${escapeHtml(t('location'))}</span>
+            <span class="detail-value">${escapeHtml(file.data)}<button class="copy-path-inline" title="${escapeHtml(t('copy_path'))}"><i class="fas fa-copy"></i></button></span>
+        `;
+        pathRow.querySelector('.copy-path-inline').addEventListener('click', () => copyToClipboard(file.data));
+        details.appendChild(pathRow);
+        els.previewContent.appendChild(details);
+
+        // 3. 操作按钮（安全事件绑定，无内联 onclick）
+        const actions = document.createElement('div');
+        actions.className = 'file-actions';
+
+        const dlBtn = document.createElement('button');
+        dlBtn.className = 'action-btn primary';
+        dlBtn.innerHTML = `<i class="fas fa-download"></i><span>${escapeHtml(t('download'))}</span>`;
+        dlBtn.addEventListener('click', () => downloadFile(file));
+
+        const renBtn = document.createElement('button');
+        renBtn.className = 'action-btn';
+        renBtn.innerHTML = `<i class="fas fa-pen"></i><span>${escapeHtml(t('rename'))}</span>`;
+        renBtn.addEventListener('click', () => promptRename(file));
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'action-btn danger';
+        delBtn.innerHTML = `<i class="fas fa-trash-can"></i><span>${escapeHtml(t('delete'))}</span>`;
+        delBtn.addEventListener('click', () => promptDelete(file));
+
+        actions.append(dlBtn, renBtn, delBtn);
+        els.previewContent.appendChild(actions);
+
+        els.previewContainer.classList.add('active');
+        els.drawerBackdrop.classList.add('active');
+    }
+
+    function openLightbox(file) {
+        const imgs = state.filteredFiles.filter((f) => f.type === 'image');
+        state.lightboxFiles = imgs;
+        state.lightboxIndex = imgs.findIndex((f) => f.data === file.data);
+        renderLightbox();
+        els.lightbox.classList.add('active');
+    }
+
+    function renderLightbox() {
+        const file = state.lightboxFiles[state.lightboxIndex];
+        if (!file) return;
+        els.lightboxTitle.textContent = `${file.name} (${state.lightboxIndex + 1} / ${state.lightboxFiles.length})`;
+        els.lightboxImg.src = file.previewUrl;
+        els.lightboxDownload.onclick = () => downloadFile(file);
+        const multi = state.lightboxFiles.length > 1;
+        els.lightboxPrev.style.display = multi ? 'block' : 'none';
+        els.lightboxNext.style.display = multi ? 'block' : 'none';
+    }
+
+    function closeLightbox() {
+        els.lightbox.classList.remove('active');
+        els.lightboxImg.src = '';
+    }
+
+    // ================= 文件操作（下载 / 重命名 / 删除 / 新建文件夹） =================
+
+    function downloadFile(file) {
+        const a = document.createElement('a');
+        a.href = file.downloadUrl;
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    async function promptRename(file) {
+        const newName = await openDialog({
+            title: t('rename_title'),
+            inputValue: file.name,
+            selectStem: file.type !== 'folder'
+        });
+        if (!newName || newName === file.name) return;
+
+        try {
+            const resp = await fetch(`/api/rename_file?id=${encodeURIComponent(serialId)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ old_path: file.data, new_name: newName })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Rename failed');
+            showToast(t('rename_success'), 'success');
+            if (state.previewFile && state.previewFile.data === file.data) closePreviewDrawer();
+            loadCurrentCategory();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function promptDelete(file) {
+        const ok = await openDialog({
+            title: t('delete_confirm_title'),
+            message: t('delete_confirm_msg', file.name),
+            danger: true
+        });
+        if (!ok) return;
+
+        try {
+            const resp = await fetch(`/api/delete_file?id=${encodeURIComponent(serialId)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ data: file.data })
+            });
+            const res = await resp.json();
+            if (!resp.ok) throw new Error(res.details || res.error || 'Delete failed');
+            showToast(t('delete_success'), 'success');
+            if (state.previewFile && state.previewFile.data === file.data) closePreviewDrawer();
+            loadCurrentCategory();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function batchDelete() {
+        const paths = Array.from(state.selectedPaths);
+        if (!paths.length) return;
+        const ok = await openDialog({
+            title: t('delete_confirm_title'),
+            message: t('batch_delete_msg', paths.length),
+            danger: true
+        });
+        if (!ok) return;
+
+        try {
+            const resp = await fetch(`/api/batch_delete?id=${encodeURIComponent(serialId)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ paths })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Batch delete failed');
+            showToast(`${t('delete_success')} (${data.deleted_count})`, 'success');
+            state.selectedPaths.clear();
+            state.selectMode = false;
+            updateBatchBar();
+            loadCurrentCategory();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function batchDownload() {
+        const selected = state.files.filter((f) => state.selectedPaths.has(f.data) && f.type !== 'folder');
+        if (!selected.length) return;
+        selected.forEach((file, idx) => {
+            setTimeout(() => downloadFile(file), idx * 350);
+        });
+    }
+
+    async function promptNewFolder() {
+        const name = await openDialog({
+            title: t('new_folder_title'),
+            inputValue: '',
+            placeholder: 'New Folder'
+        });
+        if (!name) return;
+        try {
+            const resp = await fetch(`/api/mkdir?id=${encodeURIComponent(serialId)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: state.currentPath, name })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Create folder failed');
+            showToast(t('mkdir_success'), 'success');
+            loadCurrentCategory();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    async function promptExportDir() {
+        const newDir = await openDialog({
+            title: t('export_dir_title'),
+            message: t('export_dir_desc'),
+            inputValue: state.storageDir
+        });
+        if (!newDir || newDir === state.storageDir) return;
+        try {
+            const resp = await fetch('/api/storagedir', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ storage_dir: newDir })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Update failed');
+            state.storageDir = data.storage_dir;
+            els.exportPath.textContent = state.storageDir;
+            showToast(t('export_updated'), 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    // ================= 上传队列与拖拽 =================
+
+    function getUploadDestination() {
+        if (state.category === 'all') return state.currentPath;
+        return `/sdcard/PC/${state.category}/`;
+    }
+
+    function openUploadModal(initialFiles = []) {
+        els.uploadTargetPath.textContent = getUploadDestination();
+        state.uploadQueue = [...initialFiles];
+        els.fileInput.value = '';
+        els.uploadProgress.style.display = 'none';
+        els.progressFill.style.width = '0%';
+        els.progressText.textContent = '0%';
+        els.confirmUpload.disabled = false;
+        renderUploadQueue();
+        els.uploadPanel.classList.add('active');
+    }
+
+    function renderUploadQueue() {
+        if (!state.uploadQueue.length) {
+            els.uploadQueue.style.display = 'none';
+            els.uploadQueue.innerHTML = '';
+            return;
+        }
+        els.uploadQueue.style.display = 'flex';
+        els.uploadQueue.innerHTML = '';
+        state.uploadQueue.forEach((file, idx) => {
+            const item = document.createElement('div');
+            item.className = 'queue-item';
+            item.innerHTML = `
+                <i class="fas fa-file" style="color:var(--primary)"></i>
+                <span class="queue-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+                <span class="queue-size">${formatFileSize(file.size)}</span>
+                <button class="queue-remove" title="移除"><i class="fas fa-xmark"></i></button>
+            `;
+            item.querySelector('.queue-remove').addEventListener('click', () => {
+                if (state.uploading) return;
+                state.uploadQueue.splice(idx, 1);
+                renderUploadQueue();
+            });
+            els.uploadQueue.appendChild(item);
+        });
+    }
+
+    function uploadSingleFile(file, targetDir, onProgress) {
+        return new Promise((resolve, reject) => {
+            const formData = new FormData();
+            formData.append('file', file);
+            const xhr = new XMLHttpRequest();
+            xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+            };
+            xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    resolve(JSON.parse(xhr.responseText || '{}'));
+                } else {
+                    try {
+                        const err = JSON.parse(xhr.responseText);
+                        reject(new Error(err.error || t('upload_fail')));
+                    } catch {
+                        reject(new Error(t('upload_fail')));
                     }
                 }
+            };
+            xhr.onerror = () => reject(new Error('Network error'));
+            const url = `/api/upload?id=${encodeURIComponent(serialId)}&category=${encodeURIComponent(state.category)}&target_dir=${encodeURIComponent(targetDir)}`;
+            xhr.open('POST', url);
+            xhr.send(formData);
+        });
+    }
 
-                const url = `/api/file?file_path=${encodeURIComponent(file._data)}&category=${file.mime_type == "inode/directory" ? "folder" : category}&file_name=${encodeURIComponent(file._display_name)}&id=${serial_id}`;
-                filesData.push({
-                    id: file._id,
-                    data: file._data,
-                    name: file._display_name,
-                    size: formatFileSize(file._size),
-                    type: file.mime_type == "inode/directory" ? "folder" : category.substring(0, category.length - 1), // 去掉最后的 's'
-                    mime_type: file.mime_type,
-                    date: formatTimestamp(file.date_added),
-                    previewUrl: url,
-                    thumbnail: thumbnail_url,
-                    path: file.path
+    async function startUploadQueue() {
+        if (!state.uploadQueue.length || state.uploading) return;
+        state.uploading = true;
+        els.confirmUpload.disabled = true;
+        els.uploadProgress.style.display = 'flex';
+
+        const targetDir = getUploadDestination();
+        const total = state.uploadQueue.length;
+        let uploadedCount = 0;
+
+        try {
+            for (let i = 0; i < total; i++) {
+                const file = state.uploadQueue[i];
+                els.uploadStatusLabel.textContent = `(${i + 1}/${total}) ${file.name}`;
+                await uploadSingleFile(file, targetDir, (ratio) => {
+                    const overall = Math.round(((i + ratio) / total) * 100);
+                    els.progressFill.style.width = `${overall}%`;
+                    els.progressText.textContent = `${overall}%`;
                 });
+                uploadedCount++;
+            }
+            els.progressFill.style.width = '100%';
+            els.progressText.textContent = '100%';
+            showToast(t('upload_success', uploadedCount), 'success');
+            els.uploadPanel.classList.remove('active');
+            loadCurrentCategory();
+        } catch (err) {
+            showToast(`${t('upload_fail')}: ${err.message}`, 'error');
+        } finally {
+            state.uploading = false;
+            els.confirmUpload.disabled = false;
+        }
+    }
+
+    // ================= 右键上下文菜单 =================
+
+    function openContextMenu(e, file) {
+        e.preventDefault();
+        state.contextFile = file;
+        const menu = els.contextMenu;
+        menu.querySelector('[data-action="download"]').style.display = file.type === 'folder' ? 'none' : 'flex';
+        menu.classList.add('active');
+
+        const rect = menu.getBoundingClientRect();
+        const x = Math.min(e.clientX, window.innerWidth - rect.width - 10);
+        const y = Math.min(e.clientY, window.innerHeight - rect.height - 10);
+        menu.style.left = `${x}px`;
+        menu.style.top = `${y}px`;
+    }
+
+    function hideContextMenu() {
+        els.contextMenu.classList.remove('active');
+        state.contextFile = null;
+    }
+
+    // ================= 事件绑定 =================
+
+    function bindEvents() {
+        // 移动端侧边栏
+        els.mobileMenuBtn.addEventListener('click', () => {
+            els.sidebar.classList.toggle('open');
+            els.sidebarOverlay.classList.toggle('active');
+        });
+        els.sidebarOverlay.addEventListener('click', () => {
+            els.sidebar.classList.remove('open');
+            els.sidebarOverlay.classList.remove('active');
+        });
+
+        // 截图点击刷新
+        els.phoneThumb.addEventListener('click', () => {
+            refreshPhoneThumb();
+            showToast(state.lang === 'zh-CN' ? '正在刷新设备截图...' : 'Refreshing screenshot...', 'info');
+        });
+
+        // 分类切换
+        document.querySelectorAll('.nav-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.category = btn.dataset.category;
+                state.search = '';
+                els.searchInput.value = '';
+                els.clearSearchBtn.style.display = 'none';
+
+                const isFileManager = state.category === 'all';
+                els.pathBar.style.display = isFileManager ? 'flex' : 'none';
+                els.categoryHeading.style.display = isFileManager ? 'none' : 'flex';
+                els.newFolderBtn.style.display = isFileManager ? 'inline-flex' : 'none';
+
+                if (isFileManager) {
+                    state.currentPath = '/sdcard/';
+                    renderPathBar();
+                }
+
+                els.sidebar.classList.remove('open');
+                els.sidebarOverlay.classList.remove('active');
+                loadCurrentCategory();
             });
+        });
 
-            // 更新文件列表
-            filteredFiles = [...filesData];
+        // 视图切换
+        const setView = (v) => {
+            state.view = v;
+            localStorage.setItem('afm_view', v);
+            els.gridBtn.classList.toggle('active', v === 'grid');
+            els.listBtn.classList.toggle('active', v === 'list');
+            els.gridView.classList.toggle('active', v === 'grid');
+            els.listView.classList.toggle('active', v === 'list');
             renderFiles();
-        })
-        .catch(error => {
-            console.error('获取文件失败:', error);
-        });
-}
-
-// 格式化文件大小
-function formatFileSize(bytes) {
-    if (bytes < 1024) {
-        return bytes + ' B';
-    } else if (bytes < 1024 * 1024) {
-        return (bytes / 1024).toFixed(2) + ' KB';
-    } else {
-        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
-    }
-}
-
-// 格式化时间戳
-function formatTimestamp(timestamp) {
-    // 将秒级时间戳转换为毫秒并创建Date对象
-    const date = new Date(timestamp * 1000);
-
-    // 获取本地时间的年、月、日
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    // 返回格式化后的字符串
-    return `${year}年${month}月${day}日`;
-}
-
-// 设置事件监听器
-function setupEventListeners() {
-    // 视图切换功能
-    gridBtn.addEventListener('click', () => {
-        gridBtn.classList.add('active');
-        listBtn.classList.remove('active');
-        gridView.classList.add('active');
-        listView.classList.remove('active');
-        currentView = 'grid';
-        renderFiles();
-    });
-
-    listBtn.addEventListener('click', () => {
-        listBtn.classList.add('active');
-        gridBtn.classList.remove('active');
-        listView.classList.add('active');
-        gridView.classList.remove('active');
-        currentView = 'list';
-        renderFiles();
-    });
-
-    // 菜单项点击效果
-    const menuItems = document.querySelectorAll('.menu-item');
-    menuItems.forEach(item => {
-        item.addEventListener('click', function () {
-            // 记录当前分类
-            currentCategory = this.dataset.category || 'all';
-
-            // 更新上传提示
-            updateUploadHint();
-
-            menuItems.forEach(i => i.classList.remove('active'));
-            this.classList.add('active');
-            console.log(`Clicked on ${this.id}`);
-            if (this.id == 'menu-images') {
-                pathBar.style.display = 'none';
-                getImages();
-            } else if (this.id == 'menu-videos') {
-                pathBar.style.display = 'none';
-                getVideos();
-            } else if (this.id == 'menu-audios') {
-                pathBar.style.display = 'none';
-                getAudios();
-            } else if (this.id == 'menu-documents') {
-                pathBar.style.display = 'none';
-                getDocuments('document');
-            } else if (this.id == 'menu-apk') {
-                pathBar.style.display = 'none';
-                getDocuments('apk');
-            } else if (this.id == 'menu-archives') {
-                pathBar.style.display = 'none';
-                getDocuments('zip');
-            } else if (this.id == 'menu-file-manager') {
-                pathBar.style.display = '';
-                currentPath = '';
-                pathHistory = [];
-                renderPathBar();
-                getFiles();
-            }
-        });
-    });
-
-    // 搜索功能
-    searchInput.addEventListener('input', function () {
-        const searchTerm = this.value.toLowerCase();
-        if (searchTerm) {
-            filteredFiles = filesData.filter(file =>
-                file.name.toLowerCase().includes(searchTerm) ||
-                file.type.includes(searchTerm)
-            );
-        } else {
-            filteredFiles = [...filesData];
-        }
-        currentPage = 1;
-        renderFiles();
-    });
-
-    // 关闭预览
-    closePreview.addEventListener('click', () => {
-        previewContainer.classList.remove('active');
-    });
-
-    // 上传功能
-    uploadBtn.addEventListener('click', () => {
-        uploadPanel.classList.add('active');
-        selectedFiles = [];
-        fileInput.value = '';
-        progressFill.style.width = '0%';
-        progressText.textContent = '0%';
-        uploadProgress.style.display = 'none';
-    });
-
-    closeUpload.addEventListener('click', () => {
-        uploadPanel.classList.remove('active');
-    });
-
-    cancelUpload.addEventListener('click', () => {
-        uploadPanel.classList.remove('active');
-    });
-
-    uploadArea.addEventListener('click', () => {
-        fileInput.click();
-    });
-
-    fileInput.addEventListener('change', function (e) {
-        selectedFiles = Array.from(e.target.files);
-        if (selectedFiles.length > 0) {
-            uploadHint.textContent = `已选择 ${selectedFiles.length} 个文件`;
-        }
-    });
-
-    function uploadFile(file) {
-
-        const formData = new FormData();
-        formData.append('file', file); // 只上传第一个文件
-
-        const xhr = new XMLHttpRequest();
-
-        // Listen for the upload progress event
-        xhr.upload.onprogress = (event) => {
-            if (event.lengthComputable) {
-                const percentComplete = (event.loaded / event.total) * 100;
-                progressFill.style.width = percentComplete.toFixed(2) + '%';
-                progressText.textContent = percentComplete.toFixed(2) + '%';
-            }
         };
+        els.gridBtn.addEventListener('click', () => setView('grid'));
+        els.listBtn.addEventListener('click', () => setView('list'));
+        setView(state.view);
 
-        // Listen for load (success) event
-        xhr.onload = () => {
-            if (xhr.status === 200) {
-                const response = JSON.parse(xhr.responseText);
-                uploadPanel.classList.remove('active');
-                uploadHint.textContent = `文件上传成功: ${response.filename}`;
-                progressFill.style.width = '100%'; // Ensure 100% on completion
-                progressText.textContent = '100%';
+        // 排序
+        els.sortField.addEventListener('change', () => {
+            state.sortField = els.sortField.value;
+            applyFilterAndSort();
+        });
+        els.sortOrderBtn.addEventListener('click', () => {
+            state.sortDesc = !state.sortDesc;
+            els.sortOrderIcon.className = state.sortDesc ? 'fas fa-arrow-down-wide-short' : 'fas fa-arrow-up-short-wide';
+            applyFilterAndSort();
+        });
 
-                currentUploadIndex++;
-                if (currentUploadIndex === selectedFiles.length) {
-                    setTimeout(() => {
-                        pathBar.style.display = '';
-                        currentPath = '';
-                        pathHistory = [];
-                        renderPathBar();
-                        navigateToPath(response.phonedir);
-                    }, 500);
-                    return;
-                }
-                uploadFile(selectedFiles[currentUploadIndex]); // 上传下一个文件
+        // 搜索
+        els.searchInput.addEventListener('input', () => {
+            state.search = els.searchInput.value;
+            els.clearSearchBtn.style.display = state.search ? 'block' : 'none';
+            state.currentPage = 1;
+            applyFilterAndSort();
+        });
+        els.clearSearchBtn.addEventListener('click', () => {
+            state.search = '';
+            els.searchInput.value = '';
+            els.clearSearchBtn.style.display = 'none';
+            state.currentPage = 1;
+            applyFilterAndSort();
+        });
+
+        // 多选模式 & 批量操作
+        els.selectModeBtn.addEventListener('click', () => {
+            state.selectMode = !state.selectMode;
+            if (!state.selectMode) state.selectedPaths.clear();
+            updateBatchBar();
+            renderFiles();
+        });
+        els.exitSelectBtn.addEventListener('click', () => {
+            state.selectMode = false;
+            state.selectedPaths.clear();
+            updateBatchBar();
+            renderFiles();
+        });
+        els.selectAllCheckbox.addEventListener('change', () => {
+            const pageFiles = getCurrentPageFiles();
+            if (els.selectAllCheckbox.checked) {
+                pageFiles.forEach((f) => state.selectedPaths.add(f.data));
             } else {
-                const errorResponse = JSON.parse(xhr.responseText);
-                alert('文件上传失败:', errorResponse);
+                pageFiles.forEach((f) => state.selectedPaths.delete(f.data));
             }
-        };
-
-        // Listen for error event
-        xhr.onerror = () => {
-            alert('网络或服务器错误!');
-        };
-
-        // Open and send the request
-        xhr.open('POST', `/api/upload?id=${serial_id}&category=${currentCategory}`);
-        xhr.send(formData);
-    }
-
-    confirmUpload.addEventListener('click', () => {
-        if (selectedFiles.length === 0) {
-            alert('请先选择要上传的文件');
-            return;
-        }
-
-        // 检查文件类型限制
-        if (!validateFileTypes(selectedFiles)) {
-            return;
-        }
-
-        // 显示上传进度
-        uploadProgress.style.display = 'block';
-        console.log('开始上传文件:', selectedFiles);
-        currentUploadIndex = 0;
-      
-        uploadFile(selectedFiles[currentUploadIndex]); // 只上传第一个文件
-    });
-
-    // 验证文件类型
-    function validateFileTypes(files) {
-        // 文件管理菜单允许所有类型
-        if (currentCategory === 'all') return true;
-
-        const allowedTypes = {
-            'image': ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
-            'video': ['video/mp4', 'video/quicktime', 'video/x-msvideo'],
-            'audio': ['audio/mpeg', 'audio/wav', 'audio/ogg'],
-            'document': ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-            'apk': ['application/vnd.android.package-archive'],
-            'zip': ['application/zip', 'application/x-zip-compressed', 'application/x-rar-compressed']
-        };
-
-        const currentAllowed = allowedTypes[currentCategory] || [];
-
-        for (const file of files) {
-            if (!currentAllowed.includes(file.type)) {
-                alert(`错误：文件 ${file.name} 的类型不被允许。当前菜单只允许上传 ${getTypeName(currentCategory)} 文件。`);
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-
-    // 文件卡片悬停效果增强
-    document.addEventListener('mouseover', function (e) {
-        if (e.target.closest('.file-card, .list-item')) {
-            const card = e.target.closest('.file-card, .list-item');
-            if (card.classList.contains('file-card')) {
-                card.style.transform = 'translateY(-7px)';
-            } else {
-                card.style.transform = 'translateX(7px)';
-            }
-        }
-    });
-
-    document.addEventListener('mouseout', function (e) {
-        if (e.target.closest('.file-card, .list-item')) {
-            const card = e.target.closest('.file-card, .list-item');
-            card.style.transform = 'none';
-        }
-    });
-
-    // 搜索框聚焦效果
-    searchInput.addEventListener('focus', function () {
-        this.parentElement.style.boxShadow = '0 5px 15px rgba(108, 99, 255, 0.2)';
-    });
-
-    searchInput.addEventListener('blur', function () {
-        this.parentElement.style.boxShadow = 'none';
-    });
-}
-
-// 路径导航
-function navigateToPath(path) {
-    currentPath = path;
-    pathHistory.push(path);
-    renderPathBar();
-    //filteredFiles = filesData.filter(file => file.path === currentPath);
-    currentPage = 1;
-    getFiles(currentPath);
-}
-
-// 渲染文件函数
-function renderFiles() {
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    const endIndex = startIndex + itemsPerPage;
-    const currentFiles = filteredFiles.slice(startIndex, endIndex);
-
-    // 清空当前视图
-    gridView.innerHTML = '';
-    listView.innerHTML = '';
-
-    // 渲染文件
-    currentFiles.forEach(file => {
-        if (currentView === 'grid') {
-            renderGridItem(file);
-        } else {
-            renderListItem(file);
-        }
-    });
-
-    // 渲染分页
-    renderPagination();
-}
-
-// 渲染宫格视图项目
-function renderGridItem(file) {
-    const fileCard = document.createElement('div');
-    fileCard.className = 'file-card';
-
-    let typeClass = '';
-    let iconClass = '';
-
-    switch (file.type) {
-        case 'image':
-            typeClass = 'image-color';
-            iconClass = 'fas fa-image';
-            break;
-        case 'video':
-            typeClass = 'video-color';
-            iconClass = 'fas fa-video';
-            break;
-        case 'audio':
-            typeClass = 'audio-color';
-            iconClass = 'fas fa-music';
-            break;
-        case 'document':
-            typeClass = 'doc-color';
-            iconClass = 'fas fa-file-alt';
-            if (file.mime_type && file.mime_type.includes('pdf')) {
-                typeClass = 'pdf-color';
-                iconClass = 'fas fa-file-pdf';
-            } else if (file.mime_type && file.mime_type.includes('word')) {
-                typeClass = 'doc-color';
-                iconClass = 'fas fa-file-word';
-            } else if (file.mime_type && file.mime_type.includes('excel')) {
-                typeClass = 'xls-color';
-                iconClass = 'fas fa-file-excel';
-            } else if (file.mime_type && file.mime_type.includes('powerpoint')) {
-                typeClass = 'ppt-color';
-                iconClass = 'fas fa-file-powerpoint';
-            } else if (file.mime_type && file.mime_type.includes('text')) {
-                typeClass = 'txt-color';
-                iconClass = 'fas fa-file-alt';
-            }
-            break;
-        case 'apk':
-            typeClass = 'apk-color';
-            iconClass = 'fas fa-cube';
-            break;
-        case 'zip':
-            typeClass = 'zip-color';
-            iconClass = 'fas fa-file-archive';
-            break;
-        case 'folder':
-            typeClass = 'folder-color';
-            iconClass = 'fas fa-folder';
-            break;
-    }
-
-    fileCard.innerHTML = `
-        <div class="thumbnail-container">
-            ${file.thumbnail ?
-            `<img src="${file.thumbnail}" alt="${file.name}" class="thumbnail">` :
-            `<i class="${iconClass} file-icon ${typeClass}"></i>`
-        }
-        </div>
-        <div class="file-name">${file.name}</div>
-        <div class="file-size">${file.size}</div>
-        <div class="file-type">${getTypeName(file.type)}</div>
-    `;
-
-    fileCard.addEventListener('click', () => {
-        if (file.type === 'folder') {
-            navigateToPath(file.path + (file.path.endsWith("/") ? '' : '/') + file.name);
-        } else {
-            showPreview(file);
-        }
-    });
-
-    gridView.appendChild(fileCard);
-}
-
-// 渲染列表视图项目
-function renderListItem(file) {
-    const listItem = document.createElement('div');
-    listItem.className = 'list-item';
-
-    let typeClass = '';
-    let iconClass = '';
-
-    switch (file.type) {
-        case 'image':
-            typeClass = 'image-color';
-            iconClass = 'fas fa-image';
-            break;
-        case 'video':
-            typeClass = 'video-color';
-            iconClass = 'fas fa-video';
-            break;
-        case 'audio':
-            typeClass = 'audio-color';
-            iconClass = 'fas fa-music';
-            break;
-        case 'document':
-            typeClass = 'doc-color';
-            iconClass = 'fas fa-file-alt';
-            if (file.mime_type && file.mime_type.includes('pdf')) {
-                typeClass = 'pdf-color';
-                iconClass = 'fas fa-file-pdf';
-            } else if (file.mime_type && file.mime_type.includes('word')) {
-                typeClass = 'doc-color';
-                iconClass = 'fas fa-file-word';
-            } else if (file.mime_type && file.mime_type.includes('excel')) {
-                typeClass = 'xls-color';
-                iconClass = 'fas fa-file-excel';
-            } else if (file.mime_type && file.mime_type.includes('powerpoint')) {
-                typeClass = 'ppt-color';
-                iconClass = 'fas fa-file-powerpoint';
-            } else if (file.mime_type && file.mime_type.includes('text')) {
-                typeClass = 'txt-color';
-                iconClass = 'fas fa-file-alt';
-            }
-            break;
-        case 'apk':
-            typeClass = 'apk-color';
-            iconClass = 'fas fa-cube';
-            break;
-        case 'zip':
-            typeClass = 'zip-color';
-            iconClass = 'fas fa-file-archive';
-            break;
-        case 'folder':
-            typeClass = 'folder-color';
-            iconClass = 'fas fa-folder';
-            break;
-    }
-
-    listItem.innerHTML = `
-        <div class="list-thumbnail">
-            ${file.thumbnail ?
-            `<img src="${file.thumbnail}" alt="${file.name}">` :
-            `<i class="${iconClass} list-icon ${typeClass}"></i>`
-        }
-        </div>
-        <div class="list-details">
-            <div class="list-name">${file.name}</div>
-            <div class="list-info">
-                <span class="list-size">${file.size}</span>
-                <span class="list-date">${file.date}</span>
-            </div>
-        </div>
-    `;
-
-    listItem.addEventListener('click', () => {
-        if (file.type === 'folder') {
-            navigateToPath(file.path + (file.path.endsWith("/") ? '' : '/') + file.name);
-        } else {
-            showPreview(file);
-        }
-    });
-
-    listView.appendChild(listItem);
-}
-
-// 获取类型名称
-function getTypeName(type) {
-    return t(type) || type;
-}
-
-// 渲染分页控件
-function renderPagination() {
-    const totalPages = Math.ceil(filteredFiles.length / itemsPerPage);
-    pagination.innerHTML = '';
-
-    // 上一页按钮
-    const prevBtn = document.createElement('button');
-    prevBtn.className = `page-btn prev-btn ${currentPage === 1 ? 'disabled' : ''}`;
-    prevBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';
-    prevBtn.addEventListener('click', () => {
-        if (currentPage > 1) {
-            currentPage--;
-            renderFiles();
-        }
-    });
-    pagination.appendChild(prevBtn);
-
-    // 页码按钮
-    const maxPages = 5; // 最多显示5个页码
-    let startPage = Math.max(1, currentPage - Math.floor(maxPages / 2));
-    let endPage = startPage + maxPages - 1;
-
-    if (endPage > totalPages) {
-        endPage = totalPages;
-        startPage = Math.max(1, endPage - maxPages + 1);
-    }
-
-    for (let i = startPage; i <= endPage; i++) {
-        const pageBtn = document.createElement('button');
-        pageBtn.className = `page-btn ${i === currentPage ? 'active' : ''}`;
-        pageBtn.textContent = i;
-        pageBtn.addEventListener('click', () => {
-            currentPage = i;
+            updateBatchBar();
             renderFiles();
         });
-        pagination.appendChild(pageBtn);
-    }
+        els.batchDeleteBtn.addEventListener('click', batchDelete);
+        els.batchDownloadBtn.addEventListener('click', batchDownload);
 
-    // 下一页按钮
-    const nextBtn = document.createElement('button');
-    nextBtn.className = `page-btn next-btn ${currentPage === totalPages ? 'disabled' : ''}`;
-    nextBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
-    nextBtn.addEventListener('click', () => {
-        if (currentPage < totalPages) {
-            currentPage++;
-            renderFiles();
-        }
-    });
-    pagination.appendChild(nextBtn);
-}
+        // 刷新 / 新建文件夹 / 导出目录
+        els.refreshFilesBtn.addEventListener('click', () => loadCurrentCategory(true));
+        els.newFolderBtn.addEventListener('click', promptNewFolder);
+        els.exportSettingsBtn.addEventListener('click', promptExportDir);
 
-// 显示文件预览
-function showPreview(file) {
-    currentPreviewFile = file;
+        // 主题与语言
+        els.themeToggle.addEventListener('click', () => {
+            state.theme = state.theme === 'dark' ? 'light' : 'dark';
+            applyTheme();
+        });
+        els.langToggle.addEventListener('click', () => {
+            state.lang = state.lang === 'zh-CN' ? 'en' : 'zh-CN';
+            applyLanguage();
+        });
 
-    // 更新预览标题
-    fileName.textContent = file.name;
-    // 设置预览图标
-    let iconClass = '';
-    switch (file.type) {
-        case 'image': iconClass = 'fas fa-image'; break;
-        case 'video': iconClass = 'fas fa-video'; break;
-        case 'audio': iconClass = 'fas fa-music'; break;
-        case 'document':
-            iconClass = 'fas fa-file-alt';
-            if (file.mime_type && file.mime_type.includes('pdf')) {
+        // 预览抽屉控制
+        els.closePreview.addEventListener('click', closePreviewDrawer);
+        els.drawerBackdrop.addEventListener('click', closePreviewDrawer);
+        els.prevFileBtn.addEventListener('click', () => navigatePreview(-1));
+        els.nextFileBtn.addEventListener('click', () => navigatePreview(1));
 
-                iconClass = 'fas fa-file-pdf';
-            } else if (file.mime_type && file.mime_type.includes('word')) {
+        // 灯箱控制
+        els.lightboxClose.addEventListener('click', closeLightbox);
+        els.lightboxPrev.addEventListener('click', () => {
+            state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxFiles.length) % state.lightboxFiles.length;
+            renderLightbox();
+        });
+        els.lightboxNext.addEventListener('click', () => {
+            state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxFiles.length;
+            renderLightbox();
+        });
 
-                iconClass = 'fas fa-file-word';
-            } else if (file.mime_type && file.mime_type.includes('excel')) {
+        // 上传模态框 & 拖拽
+        els.uploadBtn.addEventListener('click', () => openUploadModal());
+        els.closeUpload.addEventListener('click', () => { if (!state.uploading) els.uploadPanel.classList.remove('active'); });
+        els.cancelUpload.addEventListener('click', () => { if (!state.uploading) els.uploadPanel.classList.remove('active'); });
+        els.uploadArea.addEventListener('click', () => els.fileInput.click());
+        els.fileInput.addEventListener('change', (e) => {
+            state.uploadQueue.push(...Array.from(e.target.files));
+            renderUploadQueue();
+        });
+        els.confirmUpload.addEventListener('click', startUploadQueue);
 
-                iconClass = 'fas fa-file-excel';
-            } else if (file.mime_type && file.mime_type.includes('powerpoint')) {
-
-                iconClass = 'fas fa-file-powerpoint';
-            } else if (file.mime_type && file.mime_type.includes('text')) {
-
-                iconClass = 'fas fa-file-alt';
+        ['dragenter', 'dragover'].forEach((evt) => {
+            els.uploadArea.addEventListener(evt, (e) => {
+                e.preventDefault();
+                els.uploadArea.classList.add('dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach((evt) => {
+            els.uploadArea.addEventListener(evt, (e) => {
+                e.preventDefault();
+                els.uploadArea.classList.remove('dragover');
+            });
+        });
+        els.uploadArea.addEventListener('drop', (e) => {
+            if (e.dataTransfer && e.dataTransfer.files.length) {
+                state.uploadQueue.push(...Array.from(e.dataTransfer.files));
+                renderUploadQueue();
             }
-            break;
-        case 'apk': iconClass = 'fas fa-cube'; break;
-        case 'zip': iconClass = 'fas fa-file-archive'; break;
-        case 'folder': iconClass = 'fas fa-folder'; break;
-        default: iconClass = 'fas fa-file';
-    }
-    previewTitle.innerHTML = `<i class="${iconClass}"></i><span style="max-width:300px">${file.name}</span>`;
+        });
 
-    // 生成预览内容
-    let previewHTML = '';
-
-    if (file.type === 'image' && file.previewUrl) {
-        previewHTML = `
-            <img src="${file.previewUrl}" alt="${file.name}" class="preview-image">
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t('image')}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('size')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('resolution')}</span>
-                    <span class="detail-value">${file.width}×${file.height}</span>
-                </div>
-            </div>
-        `;
-    } else if (file.type === 'video' && file.previewUrl) {
-        previewHTML = `
-            <video controls class="preview-video">
-                <source src="${file.previewUrl}" type="video/mp4">
-                ${t('video_not_supported')}
-            </video>
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t('video')}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('size')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('duration')}</span>
-                    <span class="detail-value">5:32</span>
-                </div>
-            </div>
-        `;
-    } else if (file.type === 'audio' && file.previewUrl) {
-        previewHTML = `
-            <div class="preview-audio-container" style="text-align: center; padding: 20px;">
-                <i class="fas fa-music" style="font-size: 80px; color: #FFA41B; margin-bottom: 20px;"></i>
-                <audio controls style="width: 100%;">
-                    <source src="${file.previewUrl}" type="audio/mpeg">
-                    ${t('audio_not_supported')}
-                </audio>
-            </div>
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t('audio')}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('size')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('duration')}</span>
-                    <span class="detail-value">3:45</span>
-                </div>
-            </div>
-        `;
-    } else if (file.type === 'folder') {
-        previewHTML = `
-            <div style="text-align: center; padding: 40px 0;">
-                <i class="fas fa-folder" style="font-size: 100px; color: #FFD93D;"></i>
-                <h3 style="margin: 20px 0 10px;">${file.name}</h3>
-                <p>${file.size}</p>
-            </div>
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t('folder')}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('items_count')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('location')}</span>
-                    <span class="detail-value">/storage/emulated/0/${file.name}</span>
-                </div>
-            </div>
-        `;
-    } else if (file.type === 'document' && file.mime_type && file.mime_type.includes('pdf')) {
-        // PDF文档预览
-        previewHTML = `
-            <div class="pdf-preview-container">
-                <iframe src="${file.previewUrl}" class="pdf-preview-frame" title="${file.name}"></iframe>
-                <div class="pdf-preview-note">
-                    <i class="fas fa-info-circle"></i> 如果PDF无法显示，请 <a href="${file.previewUrl}" target="_blank">点击这里下载</a> 后查看
-                </div>
-            </div>
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t('document')} (PDF)</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('size')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('location')}</span>
-                    <span class="detail-value">${file.data}</span>
-                </div>
-            </div>
-        `;
-    } else if (file.type === 'document' && file.mime_type && (
-        file.mime_type.includes('word') || 
-        file.mime_type.includes('excel') || 
-        file.mime_type.includes('powerpoint') ||
-        file.mime_type.includes('officedocument') ||
-        /\.(doc|docx|xls|xlsx|ppt|pptx)$/i.test(file.name)
-    )) {
-        // Office文档预览 - 使用Microsoft Office Online Viewer
-        const officeViewerUrl = `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(window.location.origin + file.previewUrl)}`;
-        previewHTML = `
-            <div class="pdf-preview-container">
-                <iframe src="${officeViewerUrl}" class="pdf-preview-frame" title="${file.name}" style="border: 1px solid #ddd;"></iframe>
-                <div class="pdf-preview-note">
-                    <i class="fas fa-info-circle"></i> 使用Microsoft Office Online Viewer预览，如果无法显示，请 <a href="${file.downloadUrl || file.previewUrl}" target="_blank">点击这里下载</a> 后查看
-                </div>
-            </div>
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t('document')} (Office)</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('size')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('location')}</span>
-                    <span class="detail-value">${file.data}</span>
-                </div>
-            </div>
-        `;
-    } else {
-        // 通用文件预览
-        let fileIcon = '';
-        let fileColor = '';
-
-        switch (file.type) {
-            case 'document':
-                fileIcon = 'fas fa-file-alt';
-                fileColor = '#6BCB77';
-                if (file.mime_type && file.mime_type.includes('pdf')) {
-                    fileIcon = 'fas fa-file-pdf';
-                } else if (file.mime_type && file.mime_type.includes('word')) {
-                    fileIcon = 'fas fa-file-word';
-                } else if (file.mime_type && file.mime_type.includes('excel')) {
-                    fileIcon = 'fas fa-file-excel';
-                } else if (file.mime_type && file.mime_type.includes('powerpoint')) {
-                    fileIcon = 'fas fa-file-powerpoint';
-                } else if (file.mime_type && file.mime_type.includes('text')) {
-                    fileIcon = 'fas fa-file-alt';
+        // 全局拖拽到页面上传
+        let dragDepth = 0;
+        window.addEventListener('dragenter', (e) => {
+            if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                dragDepth++;
+                if (!els.uploadPanel.classList.contains('active')) {
+                    els.globalDropOverlay.classList.add('active');
                 }
-                break;
-            case 'apk':
-                fileIcon = 'fas fa-cube';
-                fileColor = '#9C51E0';
-                break;
-            case 'zip':
-                fileIcon = 'fas fa-file-archive';
-                fileColor = '#FF78F0';
-                break;
-            default:
-                fileIcon = 'fas fa-file';
-                fileColor = '#6C63FF';
-        }
+            }
+        });
+        window.addEventListener('dragover', (e) => e.preventDefault());
+        window.addEventListener('dragleave', () => {
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) els.globalDropOverlay.classList.remove('active');
+        });
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragDepth = 0;
+            els.globalDropOverlay.classList.remove('active');
+            if (e.dataTransfer && e.dataTransfer.files.length && !els.uploadPanel.classList.contains('active')) {
+                openUploadModal(Array.from(e.dataTransfer.files));
+            }
+        });
 
-        previewHTML = `
-            <div style="text-align: center; padding: 40px 0;">
-                <i class="${fileIcon}" style="font-size: 100px; color: ${fileColor};"></i>
-                <h3 style="margin: 20px 0 10px;">${file.name}</h3>
-                <p>${file.size}</p>
-            </div>
-            <div class="preview-details">
-                <div class="detail-item">
-                    <span class="detail-label">${t('type')}</span>
-                    <span class="detail-value">${t(file.type)}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('size')}</span>
-                    <span class="detail-value">${file.size}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('date')}</span>
-                    <span class="detail-value">${file.date}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">${t('location')}</span>
-                    <span class="detail-value">${file.data}</span>
-                </div>
-            </div>
-        `;
+        // 右键菜单点击
+        els.contextMenu.addEventListener('click', (e) => {
+            const btn = e.target.closest('.ctx-item');
+            if (!btn || !state.contextFile) return;
+            const file = state.contextFile;
+            const action = btn.dataset.action;
+            hideContextMenu();
+            if (action === 'preview') {
+                if (file.type === 'folder') navigateToPath(file.data);
+                else openPreview(file);
+            } else if (action === 'download') {
+                downloadFile(file);
+            } else if (action === 'rename') {
+                promptRename(file);
+            } else if (action === 'copy_path') {
+                copyToClipboard(file.data);
+            } else if (action === 'delete') {
+                promptDelete(file);
+            }
+        });
+        document.addEventListener('click', hideContextMenu);
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            const tag = (e.target && e.target.tagName) || '';
+            if (e.key === 'Escape') {
+                if (els.lightbox.classList.contains('active')) closeLightbox();
+                else if (els.previewContainer.classList.contains('active')) closePreviewDrawer();
+                else if (els.uploadPanel.classList.contains('active') && !state.uploading) els.uploadPanel.classList.remove('active');
+                hideContextMenu();
+            } else if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+                e.preventDefault();
+                els.searchInput.focus();
+            } else if (e.key === 'ArrowLeft') {
+                if (els.lightbox.classList.contains('active')) els.lightboxPrev.click();
+                else if (els.previewContainer.classList.contains('active')) navigatePreview(-1);
+            } else if (e.key === 'ArrowRight') {
+                if (els.lightbox.classList.contains('active')) els.lightboxNext.click();
+                else if (els.previewContainer.classList.contains('active')) navigatePreview(1);
+            }
+        });
     }
 
-    // 添加操作按钮 - 对于文档，使用downloadUrl进行下载，其他文件使用previewUrl
-    const downloadUrl = file.downloadUrl || file.previewUrl;
-    previewHTML += `
-        <div class="file-actions">
-            <button onclick="window.open('${downloadUrl}')" class="action-btn">
-                <i class="fas fa-download"></i> ${t('download')}
-            </button>
-            <button class="action-btn" onclick="renameFile('${file.data}', '${file.name}')">
-                <i class="fas fa-share-alt"></i> ${t('rename')}
-            </button>
-            <button class="action-btn" onclick="deleteFile('${file.data}')">
-                <i class="fas fa-trash-alt"></i> ${t('delete')}
-            </button>
-        </div>
-    `;
+    // ================= 初始化 =================
 
-    previewContent.innerHTML = previewHTML;
+    async function init() {
+        applyTheme();
+        applyLanguage();
+        bindEvents();
+        fetchStorageDir();
+        const ok = await fetchDeviceInfo();
+        if (ok) {
+            loadCurrentCategory();
+        }
+    }
 
-    // 显示预览面板
-    previewContainer.classList.add('active');
-}
-
-// 页面加载完成后初始化
-document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', init);
+})();

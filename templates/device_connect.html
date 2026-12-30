@@ -1,74 +1,153 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>等待设备连接...</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>Android 文件管理器 · 连接设备</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/device_connect.css') }}">
 </head>
+
 <body>
-    <div class="container">
-        <header>
-        </header>
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+    </div>
 
-        <div class="device-card">
-            <div class="device-header">
-                <h2 id="deviceName">等待设备连接中...</h2>
-                <p id="deviceSerial">设备序列号: --</p>
-            </div>
-
-            <div class="device-body">
-                <div class="phone-display">
-                    <div class="phone-frame">
-                        <img id="phone-image" style="width: 100%;height: 100%;object-fit: cover;" />
-                    </div>
+    <div class="page-shell">
+        <header class="top-nav">
+            <div class="brand">
+                <div class="brand-logo">
+                    <i class="fab fa-android"></i>
                 </div>
-
-                <div class="status-info">
-                    <div class="status-item">
-                        <div class="status-title">
-                            <i class="fas fa-hdd"></i>
-                            <h3>存储空间</h3>
-                        </div>
-                        <p id="storageInfo">已用: -- / 可用: --</p>
-                        <div class="storage-bar">
-                            <div class="storage-fill" id="storageFill"></div>
-                        </div>
-                    </div>
-
-                    <div class="status-item">
-                        <div class="status-title">
-                            <i class="fas fa-battery-three-quarters"></i>
-                            <h3>电池状态</h3>
-                        </div>
-                        <p id="batteryStatus">当前电量: --</p>
-                        <div class="battery-level">
-                            <div class="battery-container">
-                                <div class="battery-fill" id="batteryFill"></div>
-                                <div class="battery-cap"></div>
-                            </div>
-                            <span id="batteryPercent">--%</span>
-                        </div>
-                    </div>
+                <div class="brand-text">
+                    <span class="brand-name" data-lang="app_name">Android 文件管理器</span>
+                    <span class="brand-sub" data-lang="app_subtitle">ADB 高速设备管理工作台</span>
                 </div>
             </div>
-
-            <div class="device-footer">
-                <button id="connectBtn" class="connect-btn">
-                    等待设备连接
-                    <div class="pulse"></div>
+            <div class="nav-actions">
+                <button class="icon-pill" id="refreshBtn" title="刷新设备">
+                    <i class="fas fa-rotate-right"></i>
+                    <span data-lang="refresh">刷新</span>
+                </button>
+                <button class="icon-pill" id="langToggle" title="Switch Language">
+                    <i class="fas fa-globe"></i>
+                    <span id="langLabel">EN</span>
+                </button>
+                <button class="icon-btn" id="themeToggle" title="切换主题">
+                    <i class="fas fa-moon" id="themeIcon"></i>
                 </button>
             </div>
+        </header>
 
-        </div>
+        <main class="connect-main">
+            <section class="connect-card">
+                <!-- 左侧手机实时预览 -->
+                <div class="phone-stage">
+                    <div class="phone-mockup" id="phoneMockup">
+                        <div class="phone-notch"></div>
+                        <div class="phone-screen">
+                            <img id="phoneImage" class="phone-screenshot" alt="Device Screen" />
+                            <div class="phone-placeholder" id="phonePlaceholder">
+                                <div class="radar-ring"></div>
+                                <div class="radar-ring delay"></div>
+                                <div class="placeholder-icon">
+                                    <i class="fab fa-android"></i>
+                                </div>
+                                <p data-lang="waiting_usb">等待 USB 设备接入</p>
+                            </div>
+                        </div>
+                        <button class="screen-refresh-btn" id="refreshScreenBtn" title="刷新屏幕截图" style="display: none;">
+                            <i class="fas fa-camera"></i>
+                        </button>
+                    </div>
+                </div>
 
-        <div class="status-indicator">
-            <div class="indicator-dot" id="statusDot"></div>
-            <span id="statusText">设备未连接</span>
-        </div>
+                <!-- 右侧设备信息与操作 -->
+                <div class="info-stage">
+                    <div class="status-badge scanning" id="statusBadge">
+                        <span class="status-dot"></span>
+                        <span id="statusText" data-lang="scanning_devices">正在扫描 ADB 设备...</span>
+                    </div>
+
+                    <div class="device-title-block">
+                        <h1 id="deviceName" data-lang="waiting_connect">等待设备连接</h1>
+                        <div class="device-meta-row">
+                            <span class="meta-chip" id="serialChip">
+                                <i class="fas fa-microchip"></i>
+                                <span id="deviceSerial">--</span>
+                            </span>
+                            <span class="meta-chip" id="androidChip" style="display: none;">
+                                <i class="fab fa-android"></i>
+                                <span id="androidVersion">Android --</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 多设备选择器（仅当连接多台设备时显示） -->
+                    <div class="device-selector" id="deviceSelector" style="display: none;">
+                        <label class="selector-label" data-lang="select_device">已检测到多台设备，请选择：</label>
+                        <div class="device-pills" id="devicePills"></div>
+                    </div>
+
+                    <!-- 未连接时的引导步骤 -->
+                    <div class="guide-box" id="guideBox">
+                        <div class="guide-title">
+                            <i class="fas fa-circle-info"></i>
+                            <span data-lang="guide_title">快速连接指引</span>
+                        </div>
+                        <ol class="guide-steps">
+                            <li data-lang="guide_step_1">使用数据线将 Android 手机连接至电脑</li>
+                            <li data-lang="guide_step_2">在手机「设置 → 开发者选项」中开启 <strong>USB 调试</strong></li>
+                            <li data-lang="guide_step_3">在手机弹窗中点击「允许 USB 调试」授权此电脑</li>
+                        </ol>
+                    </div>
+
+                    <!-- 已连接时的硬件状态卡片 -->
+                    <div class="metrics-grid" id="metricsGrid" style="display: none;">
+                        <div class="metric-card">
+                            <div class="metric-head">
+                                <span class="metric-label">
+                                    <i class="fas fa-hard-drive"></i>
+                                    <span data-lang="storage">存储空间</span>
+                                </span>
+                                <span class="metric-value" id="storagePercent">--%</span>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-fill storage-fill" id="storageFill"></div>
+                            </div>
+                            <div class="metric-sub" id="storageInfo">已用 -- GB / 共 -- GB</div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-head">
+                                <span class="metric-label">
+                                    <i class="fas fa-battery-three-quarters" id="batteryIcon"></i>
+                                    <span data-lang="battery">电池电量</span>
+                                </span>
+                                <span class="metric-value" id="batteryPercent">--%</span>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-fill battery-fill" id="batteryFill"></div>
+                            </div>
+                            <div class="metric-sub" id="batteryStatus">--</div>
+                        </div>
+                    </div>
+
+                    <div class="action-footer">
+                        <button id="connectBtn" class="primary-btn" disabled>
+                            <i class="fas fa-folder-open"></i>
+                            <span id="connectBtnText" data-lang="btn_waiting">等待设备连接...</span>
+                            <i class="fas fa-arrow-right btn-arrow"></i>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
     </div>
-    
+
     <script src="{{ url_for('static', filename='js/device_connect.js') }}"></script>
 </body>
+
 </html>

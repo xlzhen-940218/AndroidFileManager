@@ -3,6 +3,10 @@
 /storage
 /__pycache__
 /node_modules
-*.log
 /uploads
+/dist
+/build
+/build_deb
+/release_artifacts
+/release_stage
 *.log
