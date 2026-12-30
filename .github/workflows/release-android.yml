@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
+        id: setup-java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -62,11 +63,15 @@ jobs:
 
       - name: Build Android Release APK
         working-directory: android
+        env:
+          JAVA_HOME: ${{ steps.setup-java.outputs.path }}
         run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          "$JAVA_HOME/bin/java" -version
           TAG_NAME="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           VER="${TAG_NAME#android-v}"
           VER="${VER#v}"
-          gradle assembleRelease -PAPP_VERSION_NAME="$VER" --no-daemon
+          gradle assembleRelease -Dorg.gradle.java.home="$JAVA_HOME" -PAPP_VERSION_NAME="$VER" --no-daemon
 
       - name: Prepare Release Artifact
         shell: bash
