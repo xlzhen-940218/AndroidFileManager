@@ -90,7 +90,11 @@
             copy_path: '复制路径',
             drop_anywhere: '松开鼠标即可上传文件到设备',
             upload_target: '目标目录：',
-            drag_and_drop: '点击选择或拖拽文件到此处',
+            drag_and_drop: '点击选择或拖拽文件/文件夹到此处',
+            upload_hint: '支持多文件与整个文件夹上传，按文件类型自动分类',
+            upload_auto_classify: '按文件类型自动分类 → /sdcard/PC/<类型>/',
+            select_files: '选择文件',
+            select_folder: '选择文件夹',
             start_upload: '开始上传',
             empty_title: '暂无文件',
             empty_desc: '当前目录或分类下没有找到任何文件，你可以点击上方按钮上传文件。',
@@ -163,7 +167,11 @@
             copy_path: 'Copy Path',
             drop_anywhere: 'Drop files anywhere to upload to device',
             upload_target: 'Destination:',
-            drag_and_drop: 'Click or drag files here to upload',
+            drag_and_drop: 'Click or drag files / folders here to upload',
+            upload_hint: 'Supports multi-file & folder upload, auto-sorted by file type',
+            upload_auto_classify: 'Auto-classify by file type → /sdcard/PC/<type>/',
+            select_files: 'Select Files',
+            select_folder: 'Select Folder',
             start_upload: 'Start Upload',
             empty_title: 'No Files Found',
             empty_desc: 'There are no files in this category or folder yet.',
@@ -236,7 +244,11 @@
             copy_path: 'パスをコピー',
             drop_anywhere: 'ドロップしてデバイスにアップロード',
             upload_target: '保存先：',
-            drag_and_drop: 'クリックまたはドラッグ＆ドロップ',
+            drag_and_drop: 'ファイルまたはフォルダをドラッグ＆ドロップ',
+            upload_hint: '複数ファイル・フォルダ対応、種類別に自動振り分け',
+            upload_auto_classify: 'ファイル種類別に自動分類 → /sdcard/PC/<種類>/',
+            select_files: 'ファイル選択',
+            select_folder: 'フォルダ選択',
             start_upload: 'アップロード開始',
             empty_title: 'ファイルがありません',
             empty_desc: 'このカテゴリまたはフォルダにはまだファイルがありません。',
@@ -309,7 +321,11 @@
             copy_path: '경로 복사',
             drop_anywhere: '여기에 놓아 기기로 업로드',
             upload_target: '대상 경로:',
-            drag_and_drop: '클릭하거나 파일을 끌어다 놓으세요',
+            drag_and_drop: '파일 또는 폴더를 끌어다 놓으세요',
+            upload_hint: '다중 파일 및 폴더 업로드 지원, 유형별 자동 분류',
+            upload_auto_classify: '파일 유형별 자동 분류 → /sdcard/PC/<유형>/',
+            select_files: '파일 선택',
+            select_folder: '폴더 선택',
             start_upload: '업로드 시작',
             empty_title: '파일이 없습니다',
             empty_desc: '이 카테고리나 폴더에 파일이 없습니다.',
@@ -382,7 +398,11 @@
             copy_path: 'Copier le chemin',
             drop_anywhere: 'Déposez les fichiers pour les envoyer sur l’appareil',
             upload_target: 'Destination :',
-            drag_and_drop: 'Cliquez ou glissez-déposez des fichiers ici',
+            drag_and_drop: 'Glissez-déposez des fichiers ou dossiers ici',
+            upload_hint: 'Envoi multiple et dossiers pris en charge, triés par type',
+            upload_auto_classify: 'Tri automatique par type → /sdcard/PC/<type>/',
+            select_files: 'Choisir fichiers',
+            select_folder: 'Choisir dossier',
             start_upload: 'Démarrer l’envoi',
             empty_title: 'Aucun fichier',
             empty_desc: 'Aucun fichier dans cette catégorie ou ce dossier.',
@@ -455,7 +475,11 @@
             copy_path: 'Pfad kopieren',
             drop_anywhere: 'Dateien hier ablegen zum Hochladen',
             upload_target: 'Zielordner:',
-            drag_and_drop: 'Klicken oder Dateien hierher ziehen',
+            drag_and_drop: 'Dateien oder Ordner hierher ziehen',
+            upload_hint: 'Multi-Datei- & Ordner-Upload, automatisch nach Typ sortiert',
+            upload_auto_classify: 'Automatisch nach Dateityp → /sdcard/PC/<Typ>/',
+            select_files: 'Dateien wählen',
+            select_folder: 'Ordner wählen',
             start_upload: 'Hochladen starten',
             empty_title: 'Keine Dateien gefunden',
             empty_desc: 'In dieser Kategorie oder diesem Ordner sind keine Dateien vorhanden.',
@@ -528,7 +552,11 @@
             copy_path: 'Copiar ruta',
             drop_anywhere: 'Suelta los archivos para subirlos al dispositivo',
             upload_target: 'Destino:',
-            drag_and_drop: 'Haz clic o arrastra archivos aquí',
+            drag_and_drop: 'Arrastra archivos o carpetas aquí',
+            upload_hint: 'Admite múltiples archivos y carpetas, clasificados por tipo',
+            upload_auto_classify: 'Clasificación automática → /sdcard/PC/<tipo>/',
+            select_files: 'Elegir archivos',
+            select_folder: 'Elegir carpeta',
             start_upload: 'Iniciar subida',
             empty_title: 'No hay archivos',
             empty_desc: 'No se encontraron archivos en esta categoría o carpeta.',
@@ -627,7 +655,10 @@
         confirmUpload: $('confirmUpload'),
         uploadTargetPath: $('uploadTargetPath'),
         uploadArea: $('uploadArea'),
+        selectFilesBtn: $('selectFilesBtn'),
+        selectFolderBtn: $('selectFolderBtn'),
         fileInput: $('fileInput'),
+        folderInput: $('folderInput'),
         uploadQueue: $('uploadQueue'),
         uploadProgress: $('uploadProgress'),
         uploadStatusLabel: $('uploadStatusLabel'),
@@ -1684,20 +1715,118 @@
 
     // ================= 上传队列与拖拽 =================
 
-    function getUploadDestination() {
-        if (state.category === 'all') return state.currentPath;
-        return `/sdcard/PC/${state.category}/`;
+    function classifyUploadFile(file) {
+        const mime = (file.type || '').toLowerCase();
+        const ext = getExt(file.name);
+        if (mime.startsWith('image/') || ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.heif', '.svg'].includes(ext)) return 'image';
+        if (mime.startsWith('video/') || ['.mp4', '.mkv', '.mov', '.avi', '.webm', '.flv', '.3gp', '.wmv', '.m4v'].includes(ext)) return 'video';
+        if (mime.startsWith('audio/') || ['.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a', '.wma', '.opus'].includes(ext)) return 'audio';
+        if (['.apk', '.apks', '.xapk'].includes(ext)) return 'apk';
+        if (['.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz', '.tgz'].includes(ext)) return 'zip';
+        if (
+            mime.startsWith('text/') ||
+            ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.md', '.json', '.xml', '.csv', '.log', '.rtf', '.odt', '.ods', '.odp'].includes(ext)
+        ) {
+            return 'document';
+        }
+        return 'other';
     }
 
-    function openUploadModal(initialFiles = []) {
-        els.uploadTargetPath.textContent = getUploadDestination();
-        state.uploadQueue = [...initialFiles];
+    function getFileUploadTarget(entry) {
+        const fileCat = classifyUploadFile(entry.file);
+        const targetDir = (state.category === 'all') ? state.currentPath : `/sdcard/PC/${fileCat}/`;
+        return { category: fileCat, targetDir };
+    }
+
+    function updateUploadTargetHeader() {
+        if (state.category === 'all') {
+            els.uploadTargetPath.textContent = state.currentPath;
+        } else {
+            els.uploadTargetPath.textContent = t('upload_auto_classify');
+        }
+    }
+
+    function enqueueFiles(rawFilesOrEntries) {
+        for (const item of rawFilesOrEntries) {
+            if (item && item.file instanceof File) {
+                state.uploadQueue.push({
+                    file: item.file,
+                    relativePath: item.relativePath || item.file.webkitRelativePath || item.file.name
+                });
+            } else if (item instanceof File) {
+                state.uploadQueue.push({
+                    file: item,
+                    relativePath: item.webkitRelativePath || item.name
+                });
+            }
+        }
+        renderUploadQueue();
+    }
+
+    function readEntryFiles(entry, prefix = '') {
+        return new Promise((resolve) => {
+            if (!entry) return resolve([]);
+            if (entry.isFile) {
+                entry.file(
+                    (file) => resolve([{ file, relativePath: prefix ? `${prefix}/${file.name}` : file.name }]),
+                    () => resolve([])
+                );
+            } else if (entry.isDirectory) {
+                const reader = entry.createReader();
+                const allEntries = [];
+                const readBatch = () => {
+                    reader.readEntries(async (batch) => {
+                        if (!batch.length) {
+                            const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+                            const nested = await Promise.all(allEntries.map((child) => readEntryFiles(child, nextPrefix)));
+                            resolve(nested.flat());
+                        } else {
+                            allEntries.push(...batch);
+                            readBatch();
+                        }
+                    }, () => resolve([]));
+                };
+                readBatch();
+            } else {
+                resolve([]);
+            }
+        });
+    }
+
+    async function extractDroppedEntries(dataTransfer) {
+        if (!dataTransfer) return [];
+        const items = Array.from(dataTransfer.items || []);
+        const hasEntries = items.some((it) => typeof it.webkitGetAsEntry === 'function');
+        if (hasEntries) {
+            const results = await Promise.all(
+                items.map((it) => {
+                    const entry = it.webkitGetAsEntry();
+                    return entry ? readEntryFiles(entry, '') : Promise.resolve([]);
+                })
+            );
+            const flat = results.flat();
+            if (flat.length) return flat;
+        }
+        return Array.from(dataTransfer.files || []).map((f) => ({
+            file: f,
+            relativePath: f.webkitRelativePath || f.name
+        }));
+    }
+
+    function openUploadModal(initialEntries = []) {
+        updateUploadTargetHeader();
+        state.uploadQueue = [];
         els.fileInput.value = '';
+        if (els.folderInput) els.folderInput.value = '';
         els.uploadProgress.style.display = 'none';
         els.progressFill.style.width = '0%';
         els.progressText.textContent = '0%';
         els.confirmUpload.disabled = false;
-        renderUploadQueue();
+        if (initialEntries.length) {
+            enqueueFiles(initialEntries);
+        } else {
+            renderUploadQueue();
+        }
         els.uploadPanel.classList.add('active');
     }
 
@@ -1709,13 +1838,16 @@
         }
         els.uploadQueue.style.display = 'flex';
         els.uploadQueue.innerHTML = '';
-        state.uploadQueue.forEach((file, idx) => {
+        state.uploadQueue.forEach((entry, idx) => {
+            const { targetDir } = getFileUploadTarget(entry);
+            const displayRel = entry.relativePath || entry.file.name;
             const item = document.createElement('div');
             item.className = 'queue-item';
             item.innerHTML = `
                 <i class="fas fa-file" style="color:var(--primary)"></i>
-                <span class="queue-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
-                <span class="queue-size">${formatFileSize(file.size)}</span>
+                <span class="queue-name" title="${escapeHtml(displayRel)}">${escapeHtml(displayRel)}</span>
+                <span class="queue-dest" title="${escapeHtml(targetDir)}">${escapeHtml(targetDir)}</span>
+                <span class="queue-size">${formatFileSize(entry.file.size)}</span>
                 <button class="queue-remove" title="移除"><i class="fas fa-xmark"></i></button>
             `;
             item.querySelector('.queue-remove').addEventListener('click', () => {
@@ -1727,10 +1859,11 @@
         });
     }
 
-    function uploadSingleFile(file, targetDir, onProgress) {
+    function uploadSingleFile(entry, category, targetDir, onProgress) {
         return new Promise((resolve, reject) => {
             const formData = new FormData();
-            formData.append('file', file);
+            formData.append('file', entry.file);
+            formData.append('relative_path', entry.relativePath || entry.file.name);
             const xhr = new XMLHttpRequest();
             xhr.upload.onprogress = (e) => {
                 if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
@@ -1748,7 +1881,7 @@
                 }
             };
             xhr.onerror = () => reject(new Error('Network error'));
-            const url = `/api/upload?id=${encodeURIComponent(serialId)}&category=${encodeURIComponent(state.category)}&target_dir=${encodeURIComponent(targetDir)}`;
+            const url = `/api/upload?id=${encodeURIComponent(serialId)}&category=${encodeURIComponent(category)}&target_dir=${encodeURIComponent(targetDir)}`;
             xhr.open('POST', url);
             xhr.send(formData);
         });
@@ -1760,15 +1893,15 @@
         els.confirmUpload.disabled = true;
         els.uploadProgress.style.display = 'flex';
 
-        const targetDir = getUploadDestination();
         const total = state.uploadQueue.length;
         let uploadedCount = 0;
 
         try {
             for (let i = 0; i < total; i++) {
-                const file = state.uploadQueue[i];
-                els.uploadStatusLabel.textContent = `(${i + 1}/${total}) ${file.name}`;
-                await uploadSingleFile(file, targetDir, (ratio) => {
+                const entry = state.uploadQueue[i];
+                const { category, targetDir } = getFileUploadTarget(entry);
+                els.uploadStatusLabel.textContent = `(${i + 1}/${total}) ${entry.relativePath || entry.file.name}`;
+                await uploadSingleFile(entry, category, targetDir, (ratio) => {
                     const overall = Math.round(((i + ratio) / total) * 100);
                     els.progressFill.style.width = `${overall}%`;
                     els.progressText.textContent = `${overall}%`;
@@ -1958,11 +2091,32 @@
         els.uploadBtn.addEventListener('click', () => openUploadModal());
         els.closeUpload.addEventListener('click', () => { if (!state.uploading) els.uploadPanel.classList.remove('active'); });
         els.cancelUpload.addEventListener('click', () => { if (!state.uploading) els.uploadPanel.classList.remove('active'); });
-        els.uploadArea.addEventListener('click', () => els.fileInput.click());
-        els.fileInput.addEventListener('change', (e) => {
-            state.uploadQueue.push(...Array.from(e.target.files));
-            renderUploadQueue();
+        els.uploadArea.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            els.fileInput.click();
         });
+        if (els.selectFilesBtn) {
+            els.selectFilesBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                els.fileInput.click();
+            });
+        }
+        if (els.selectFolderBtn && els.folderInput) {
+            els.selectFolderBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                els.folderInput.click();
+            });
+        }
+        els.fileInput.addEventListener('change', (e) => {
+            enqueueFiles(Array.from(e.target.files));
+            els.fileInput.value = '';
+        });
+        if (els.folderInput) {
+            els.folderInput.addEventListener('change', (e) => {
+                enqueueFiles(Array.from(e.target.files));
+                els.folderInput.value = '';
+            });
+        }
         els.confirmUpload.addEventListener('click', startUploadQueue);
 
         ['dragenter', 'dragover'].forEach((evt) => {
@@ -1977,11 +2131,9 @@
                 els.uploadArea.classList.remove('dragover');
             });
         });
-        els.uploadArea.addEventListener('drop', (e) => {
-            if (e.dataTransfer && e.dataTransfer.files.length) {
-                state.uploadQueue.push(...Array.from(e.dataTransfer.files));
-                renderUploadQueue();
-            }
+        els.uploadArea.addEventListener('drop', async (e) => {
+            const entries = await extractDroppedEntries(e.dataTransfer);
+            if (entries.length) enqueueFiles(entries);
         });
 
         // 全局拖拽到页面上传
@@ -1999,12 +2151,13 @@
             dragDepth = Math.max(0, dragDepth - 1);
             if (dragDepth === 0) els.globalDropOverlay.classList.remove('active');
         });
-        window.addEventListener('drop', (e) => {
+        window.addEventListener('drop', async (e) => {
             e.preventDefault();
             dragDepth = 0;
             els.globalDropOverlay.classList.remove('active');
-            if (e.dataTransfer && e.dataTransfer.files.length && !els.uploadPanel.classList.contains('active')) {
-                openUploadModal(Array.from(e.dataTransfer.files));
+            if (!els.uploadPanel.classList.contains('active')) {
+                const entries = await extractDroppedEntries(e.dataTransfer);
+                if (entries.length) openUploadModal(entries);
             }
         });
 

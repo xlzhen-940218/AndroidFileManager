@@ -715,8 +715,9 @@ def rename_file_endpoint(device_id):
 @device_id_required
 @handle_api_errors
 def upload_file(device_id):
-    category = request.args.get('category', 'all')
+    category = request.args.get('category', 'other')
     target_dir = (request.args.get('target_dir') or request.form.get('target_dir') or '').strip()
+    relative_path = (request.args.get('relative_path') or request.form.get('relative_path') or '').strip()
 
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400
@@ -725,17 +726,24 @@ def upload_file(device_id):
     if not file or file.filename == '':
         return jsonify({'error': 'No selected file'}), 400
 
-    safe_name = os.path.basename(file.filename)
+    safe_name = os.path.basename(file.filename.replace('\\', '/'))
+    # 规范化相对路径（支持文件夹上传），防止路径穿越
+    rel_parts = [p for p in relative_path.replace('\\', '/').split('/') if p and p not in ('.', '..')]
+    rel_subpath = '/'.join(rel_parts) if rel_parts else safe_name
+    rel_subdir = '/'.join(rel_parts[:-1]) if len(rel_parts) > 1 else ''
+
     temp_dir = os.path.join(UPLOADS_DIR, sanitize_filename(category))
     ensure_directory(temp_dir)
-    local_path = os.path.join(temp_dir, sanitize_filename(safe_name))
+    local_path = os.path.join(temp_dir, f"{hash_key(rel_subpath)}_{sanitize_filename(safe_name)}")
     file.save(local_path)
 
     if target_dir and target_dir.startswith('/'):
-        phone_dir = target_dir.rstrip('/') + '/'
+        base_phone_dir = target_dir.rstrip('/') + '/'
     else:
-        phone_dir = f"/sdcard/PC/{sanitize_filename(category)}/"
-    phone_path = phone_dir + safe_name
+        base_phone_dir = f"/sdcard/PC/{sanitize_filename(category)}/"
+
+    phone_dir = f"{base_phone_dir}{rel_subdir}/" if rel_subdir else base_phone_dir
+    phone_path = f"{base_phone_dir}{rel_subpath}"
 
     try:
         run_adb_command(['shell', f"mkdir -p {quote_posix(phone_dir)}"], device_id)

@@ -283,9 +283,20 @@
                 </div>
                 <div class="upload-dropzone" id="uploadArea">
                     <div class="dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></div>
-                    <div class="dropzone-text" data-lang="drag_and_drop">点击选择或拖拽文件到此处</div>
-                    <div class="dropzone-hint" id="uploadHint">支持多文件同时上传</div>
+                    <div class="dropzone-text" data-lang="drag_and_drop">拖拽文件或文件夹到此处</div>
+                    <div class="dropzone-hint" id="uploadHint" data-lang="upload_hint">支持多文件与整个文件夹上传，按文件类型自动分类</div>
+                    <div class="dropzone-actions">
+                        <button type="button" class="secondary-btn" id="selectFilesBtn">
+                            <i class="fas fa-file-circle-plus"></i>
+                            <span data-lang="select_files">选择文件</span>
+                        </button>
+                        <button type="button" class="secondary-btn" id="selectFolderBtn">
+                            <i class="fas fa-folder-plus"></i>
+                            <span data-lang="select_folder">选择文件夹</span>
+                        </button>
+                    </div>
                     <input type="file" id="fileInput" multiple hidden>
+                    <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
                 </div>
                 <div class="upload-queue" id="uploadQueue" style="display:none;"></div>
                 <div class="upload-progress-wrap" id="uploadProgress" style="display:none;">

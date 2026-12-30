@@ -676,23 +676,29 @@ app.get('/api/rename_file', deviceIdRequired, handleRename);
 app.post('/api/rename_file', deviceIdRequired, handleRename);
 
 app.post('/api/upload', deviceIdRequired, async (req, res) => {
-  const category = req.query.category || 'all';
+  const category = req.query.category || 'other';
   const targetDir = ((req.query.target_dir || (req.body && req.body.target_dir)) || '').trim();
+  const relativePath = ((req.query.relative_path || (req.body && req.body.relative_path)) || '').trim();
 
   if (!req.files || !req.files.file || !req.files.file.name) {
     return res.status(400).json({ error: 'Missing file' });
   }
 
   const file = req.files.file;
-  const safeName = path.basename(file.name);
+  const safeName = path.posix.basename(file.name.replace(/\\/g, '/'));
+  const relParts = relativePath.replace(/\\/g, '/').split('/').filter((p) => p && p !== '.' && p !== '..');
+  const relSubpath = relParts.length ? relParts.join('/') : safeName;
+  const relSubdir = relParts.length > 1 ? relParts.slice(0, -1).join('/') : '';
+
   const tempDir = path.join(UPLOADS_DIR, sanitizeFilename(category));
   ensureDirectory(tempDir);
-  const localPath = path.join(tempDir, sanitizeFilename(safeName));
+  const localPath = path.join(tempDir, `${hashKey(relSubpath)}_${sanitizeFilename(safeName)}`);
 
-  const phoneDir = (targetDir && targetDir.startsWith('/'))
+  const basePhoneDir = (targetDir && targetDir.startsWith('/'))
     ? `${targetDir.replace(/\/+$/, '')}/`
     : `/sdcard/PC/${sanitizeFilename(category)}/`;
-  const phonePath = phoneDir + safeName;
+  const phoneDir = relSubdir ? `${basePhoneDir}${relSubdir}/` : basePhoneDir;
+  const phonePath = `${basePhoneDir}${relSubpath}`;
 
   try {
     await file.mv(localPath);
