@@ -28,7 +28,35 @@ import java.util.zip.ZipOutputStream
 
 class AndroidMediaProvider(private val context: Context) {
 
-    private val indexCache = ConcurrentHashMap<String, String>()
+    data class MediaItem(
+        val id: String,
+        val data: String,
+        val displayName: String,
+        val size: Long,
+        val mimeType: String,
+        val dateAdded: Long,
+        val path: String,
+        val isDir: Boolean = false,
+        val width: Int = 0,
+        val height: Int = 0,
+        val duration: Long = 0L
+    ) {
+        fun toJson(): JSONObject = JSONObject().apply {
+            put("_id", id)
+            put("_data", data)
+            put("_display_name", displayName)
+            put("_size", size)
+            put("mime_type", mimeType)
+            put("date_added", dateAdded)
+            put("path", path)
+            if (isDir) put("is_dir", true)
+            if (width > 0) put("width", width)
+            if (height > 0) put("height", height)
+            if (duration > 0) put("duration", duration)
+        }
+    }
+
+    private val indexCache = ConcurrentHashMap<String, List<MediaItem>>()
     private val thumbCacheDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
 
     companion object {
@@ -105,7 +133,61 @@ class AndroidMediaProvider(private val context: Context) {
         }
     }
 
-    fun getMediaListJson(type: String, forceRefresh: Boolean = false): String {
+    fun paginateJson(
+        items: List<MediaItem>,
+        pageParam: String?,
+        pageSizeParam: String?,
+        sortField: String?,
+        order: String?,
+        query: String?,
+        isFileManager: Boolean
+    ): String {
+        if (pageParam == null) {
+            val arr = JSONArray()
+            items.forEach { arr.put(it.toJson()) }
+            return arr.toString()
+        }
+
+        val q = (query ?: "").trim().lowercase(Locale.ROOT)
+        val filtered = if (q.isEmpty()) items else items.filter { it.displayName.lowercase(Locale.ROOT).contains(q) }
+
+        val desc = (order ?: "desc").lowercase(Locale.ROOT) != "asc"
+        val cmp = when (sortField ?: "date") {
+            "name" -> compareBy<MediaItem> { it.displayName.lowercase(Locale.ROOT) }
+            "size" -> compareBy<MediaItem> { it.size }
+            else -> compareBy<MediaItem> { it.dateAdded }
+        }.let { if (desc) it.reversed() else it }
+
+        val ordered = if (isFileManager) {
+            filtered.sortedWith(compareByDescending<MediaItem> { it.isDir }.then(cmp))
+        } else {
+            filtered.sortedWith(cmp)
+        }
+
+        val pageSize = (pageSizeParam?.toIntOrNull() ?: 36).coerceAtLeast(1)
+        val total = ordered.size
+        val totalPages = if (total > 0) ((total + pageSize - 1) / pageSize).coerceAtLeast(1) else 1
+        val page = (pageParam.toIntOrNull() ?: 1).coerceIn(1, totalPages)
+        val start = (page - 1) * pageSize
+        val end = (start + pageSize).coerceAtMost(total)
+
+        val arr = JSONArray()
+        for (i in start until end) {
+            arr.put(ordered[i].toJson())
+        }
+        val totalSize = ordered.sumOf { if (it.isDir) 0L else it.size }
+
+        return JSONObject().apply {
+            put("items", arr)
+            put("total", total)
+            put("total_size", totalSize)
+            put("page", page)
+            put("page_size", pageSize)
+            put("total_pages", totalPages)
+        }.toString()
+    }
+
+    fun getMediaList(type: String, forceRefresh: Boolean = false): List<MediaItem> {
         val cacheKey = "media:$type"
         if (!forceRefresh) {
             indexCache[cacheKey]?.let { return it }
@@ -115,7 +197,7 @@ class AndroidMediaProvider(private val context: Context) {
             "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
             "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            else -> return "[]"
+            else -> return emptyList()
         }
 
         val projection = mutableListOf(
@@ -134,7 +216,7 @@ class AndroidMediaProvider(private val context: Context) {
             projection.add("duration")
         }
 
-        val arr = JSONArray()
+        val list = ArrayList<MediaItem>()
         context.contentResolver.query(
             uri,
             projection.toTypedArray(),
@@ -166,29 +248,29 @@ class AndroidMediaProvider(private val context: Context) {
                     ?: guessMimeType(displayName)
                 val dateAdded = if (dateIdx >= 0) cursor.getLong(dateIdx) else (fileObj.lastModified() / 1000L)
 
-                val item = JSONObject().apply {
-                    put("_id", if (idIdx >= 0) cursor.getString(idIdx) else sha1Short(dataPath))
-                    put("_data", dataPath)
-                    put("_display_name", displayName)
-                    put("_size", size)
-                    put("mime_type", mime)
-                    put("date_added", dateAdded)
-                    put("path", (fileObj.parent ?: "/") + "/")
-                    if (wIdx >= 0) put("width", cursor.getInt(wIdx))
-                    if (hIdx >= 0) put("height", cursor.getInt(hIdx))
-                    if (durIdx >= 0) put("duration", cursor.getLong(durIdx))
-                }
-                arr.put(item)
+                list.add(
+                    MediaItem(
+                        id = if (idIdx >= 0) cursor.getString(idIdx) else sha1Short(dataPath),
+                        data = dataPath,
+                        displayName = displayName,
+                        size = size,
+                        mimeType = mime,
+                        dateAdded = dateAdded,
+                        path = (fileObj.parent ?: "/") + "/",
+                        width = if (wIdx >= 0) cursor.getInt(wIdx) else 0,
+                        height = if (hIdx >= 0) cursor.getInt(hIdx) else 0,
+                        duration = if (durIdx >= 0) cursor.getLong(durIdx) else 0L
+                    )
+                )
             }
         }
 
-        val json = arr.toString()
-        indexCache[cacheKey] = json
-        return json
+        indexCache[cacheKey] = list
+        return list
     }
 
-    fun getDocumentsJson(docType: String, forceRefresh: Boolean = false): String {
-        val allowed = DOC_EXTS[docType] ?: return "[]"
+    fun getDocuments(docType: String, forceRefresh: Boolean = false): List<MediaItem> {
+        val allowed = DOC_EXTS[docType] ?: return emptyList()
         val cacheKey = "doc:$docType"
         if (!forceRefresh) {
             indexCache[cacheKey]?.let { return it }
@@ -204,7 +286,7 @@ class AndroidMediaProvider(private val context: Context) {
             MediaStore.Files.FileColumns.DATE_ADDED
         )
 
-        val arr = JSONArray()
+        val list = ArrayList<MediaItem>()
         context.contentResolver.query(
             uri,
             projection,
@@ -235,24 +317,25 @@ class AndroidMediaProvider(private val context: Context) {
                     ?: guessMimeType(displayName)
                 val dateAdded = if (dateIdx >= 0) cursor.getLong(dateIdx) else (fileObj.lastModified() / 1000L)
 
-                arr.put(JSONObject().apply {
-                    put("_id", if (idIdx >= 0) cursor.getString(idIdx) else sha1Short(dataPath))
-                    put("_data", dataPath)
-                    put("_display_name", displayName)
-                    put("_size", size)
-                    put("mime_type", mime)
-                    put("date_added", dateAdded)
-                    put("path", (fileObj.parent ?: "/") + "/")
-                })
+                list.add(
+                    MediaItem(
+                        id = if (idIdx >= 0) cursor.getString(idIdx) else sha1Short(dataPath),
+                        data = dataPath,
+                        displayName = displayName,
+                        size = size,
+                        mimeType = mime,
+                        dateAdded = dateAdded,
+                        path = (fileObj.parent ?: "/") + "/"
+                    )
+                )
             }
         }
 
-        val json = arr.toString()
-        indexCache[cacheKey] = json
-        return json
+        indexCache[cacheKey] = list
+        return list
     }
 
-    fun getFilesJson(rawPath: String, forceRefresh: Boolean = false): String {
+    fun getFiles(rawPath: String, forceRefresh: Boolean = false): List<MediaItem> {
         val dir = resolveRemotePath(rawPath)
         val normPath = dir.absolutePath.trimEnd('/') + "/"
         val cacheKey = "files:$normPath"
@@ -264,25 +347,26 @@ class AndroidMediaProvider(private val context: Context) {
             compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) }
         ) ?: emptyList()
 
-        val arr = JSONArray()
+        val list = ArrayList<MediaItem>(children.size)
         for (f in children) {
             if (f.name == "." || f.name == "..") continue
             val isDir = f.isDirectory
-            arr.put(JSONObject().apply {
-                put("_id", sha1Short(f.absolutePath))
-                put("_data", f.absolutePath)
-                put("_display_name", f.name)
-                put("_size", if (isDir) 0L else f.length())
-                put("date_added", f.lastModified() / 1000L)
-                put("mime_type", if (isDir) "inode/directory" else guessMimeType(f.name))
-                put("is_dir", isDir)
-                put("path", normPath)
-            })
+            list.add(
+                MediaItem(
+                    id = sha1Short(f.absolutePath),
+                    data = f.absolutePath,
+                    displayName = f.name,
+                    size = if (isDir) 0L else f.length(),
+                    mimeType = if (isDir) "inode/directory" else guessMimeType(f.name),
+                    dateAdded = f.lastModified() / 1000L,
+                    path = normPath,
+                    isDir = isDir
+                )
+            )
         }
 
-        val json = arr.toString()
-        indexCache[cacheKey] = json
-        return json
+        indexCache[cacheKey] = list
+        return list
     }
 
     fun getOrCreateThumbnail(file: File): File? {

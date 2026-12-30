@@ -501,8 +501,72 @@ def get_media_list(device_id: str, media_type: str):
         '--projection', MEDIA_PROJECTIONS[media_type]
     ]
     result = run_adb_command(adb_command, device_id)
-    items = parse_adb_output(result.stdout, media_type)
-    return fill_missing_sizes(device_id, items)
+    return parse_adb_output(result.stdout, media_type)
+
+
+def paginate_items(device_id: str, cache_key: str, all_items: list, is_file_manager: bool = False):
+    """服务端过滤、排序、分页，并仅对当前页按需补全缺失的文件大小"""
+    page_param = request.args.get('page')
+    if page_param is None:
+        # 兼容旧客户端：不传 page 参数时返回全量数组
+        return jsonify(fill_missing_sizes(device_id, all_items))
+
+    try:
+        page = max(1, int(page_param))
+    except ValueError:
+        page = 1
+    try:
+        page_size = int(request.args.get('page_size', 36))
+    except ValueError:
+        page_size = 36
+    if page_size <= 0:
+        page_size = 36
+
+    q = (request.args.get('q') or '').strip().lower()
+    sort_field = request.args.get('sort', 'date')
+    sort_desc = request.args.get('order', 'desc').lower() != 'asc'
+
+    filtered = [
+        it for it in all_items
+        if not q or q in (it.get('_display_name') or '').lower()
+    ]
+
+    def sort_key(it):
+        if sort_field == 'name':
+            return (it.get('_display_name') or '').lower()
+        if sort_field == 'size':
+            return int(it.get('_size') or 0)
+        return int(it.get('date_added') or 0)
+
+    if is_file_manager:
+        dirs = sorted([it for it in filtered if it.get('is_dir')], key=sort_key, reverse=sort_desc)
+        files = sorted([it for it in filtered if not it.get('is_dir')], key=sort_key, reverse=sort_desc)
+        ordered = dirs + files
+    else:
+        ordered = sorted(filtered, key=sort_key, reverse=sort_desc)
+
+    total = len(ordered)
+    total_pages = max(1, (total + page_size - 1) // page_size) if total > 0 else 1
+    page = min(page, total_pages)
+    start = (page - 1) * page_size
+    page_items = ordered[start:start + page_size]
+
+    # 仅对当前页按需 stat 补全 0 B 文件大小（36 条以内仅耗时 ~40ms），并回写缓存
+    had_zero = any(not it.get('_size') and not it.get('is_dir') for it in page_items)
+    if had_zero:
+        fill_missing_sizes(device_id, page_items)
+        set_cached_entry(device_id, cache_key, all_items)
+
+    total_size = sum(int(it.get('_size') or 0) for it in ordered if not it.get('is_dir'))
+
+    return jsonify({
+        'items': page_items,
+        'total': total,
+        'total_size': total_size,
+        'page': page,
+        'page_size': page_size,
+        'total_pages': total_pages
+    })
 
 
 # =================== 页面路由 ===================
@@ -682,13 +746,12 @@ def storage_dir_endpoint():
 @handle_api_errors
 def get_images(device_id):
     force_refresh = request.args.get('refresh', '0') == '1'
-    if not force_refresh:
-        cached = get_cached_entry(device_id, 'media:image')
-        if cached is not None:
-            return jsonify(cached)
-    data = get_media_list(device_id, 'image')
-    set_cached_entry(device_id, 'media:image', data)
-    return jsonify(data)
+    cache_key = 'media:image'
+    data = None if force_refresh else get_cached_entry(device_id, cache_key)
+    if data is None:
+        data = get_media_list(device_id, 'image')
+        set_cached_entry(device_id, cache_key, data)
+    return paginate_items(device_id, cache_key, data, is_file_manager=False)
 
 
 @app.route('/api/get_videos', methods=['GET'])
@@ -696,13 +759,12 @@ def get_images(device_id):
 @handle_api_errors
 def get_videos(device_id):
     force_refresh = request.args.get('refresh', '0') == '1'
-    if not force_refresh:
-        cached = get_cached_entry(device_id, 'media:video')
-        if cached is not None:
-            return jsonify(cached)
-    data = get_media_list(device_id, 'video')
-    set_cached_entry(device_id, 'media:video', data)
-    return jsonify(data)
+    cache_key = 'media:video'
+    data = None if force_refresh else get_cached_entry(device_id, cache_key)
+    if data is None:
+        data = get_media_list(device_id, 'video')
+        set_cached_entry(device_id, cache_key, data)
+    return paginate_items(device_id, cache_key, data, is_file_manager=False)
 
 
 @app.route('/api/get_audios', methods=['GET'])
@@ -710,13 +772,12 @@ def get_videos(device_id):
 @handle_api_errors
 def get_audios(device_id):
     force_refresh = request.args.get('refresh', '0') == '1'
-    if not force_refresh:
-        cached = get_cached_entry(device_id, 'media:audio')
-        if cached is not None:
-            return jsonify(cached)
-    data = get_media_list(device_id, 'audio')
-    set_cached_entry(device_id, 'media:audio', data)
-    return jsonify(data)
+    cache_key = 'media:audio'
+    data = None if force_refresh else get_cached_entry(device_id, cache_key)
+    if data is None:
+        data = get_media_list(device_id, 'audio')
+        set_cached_entry(device_id, cache_key, data)
+    return paginate_items(device_id, cache_key, data, is_file_manager=False)
 
 
 @app.route('/api/get_documents', methods=['GET'])
@@ -729,26 +790,22 @@ def get_documents(device_id):
 
     force_refresh = request.args.get('refresh', '0') == '1'
     cache_key = f'doc:{document_type}'
-    if not force_refresh:
-        cached = get_cached_entry(device_id, cache_key)
-        if cached is not None:
-            return jsonify(cached)
-
-    allowed_exts = DOCUMENT_EXTENSIONS[document_type]
-    adb_command = [
-        'shell', 'content', 'query',
-        '--uri', MEDIA_URIS['file'],
-        '--projection', MEDIA_PROJECTIONS['file']
-    ]
-    result = run_adb_command(adb_command, device_id)
-    all_files = parse_adb_output(result.stdout, media_type='file')
-    filtered = [
-        item for item in all_files
-        if os.path.splitext(item['_display_name'])[1].lower() in allowed_exts
-    ]
-    data = fill_missing_sizes(device_id, filtered)
-    set_cached_entry(device_id, cache_key, data)
-    return jsonify(data)
+    data = None if force_refresh else get_cached_entry(device_id, cache_key)
+    if data is None:
+        allowed_exts = DOCUMENT_EXTENSIONS[document_type]
+        adb_command = [
+            'shell', 'content', 'query',
+            '--uri', MEDIA_URIS['file'],
+            '--projection', MEDIA_PROJECTIONS['file']
+        ]
+        result = run_adb_command(adb_command, device_id)
+        all_files = parse_adb_output(result.stdout, media_type='file')
+        data = [
+            item for item in all_files
+            if os.path.splitext(item['_display_name'])[1].lower() in allowed_exts
+        ]
+        set_cached_entry(device_id, cache_key, data)
+    return paginate_items(device_id, cache_key, data, is_file_manager=False)
 
 
 @app.route('/api/get_files', methods=['GET'])
@@ -762,16 +819,13 @@ def get_files(device_id):
 
     force_refresh = request.args.get('refresh', '0') == '1'
     cache_key = f'files:{path}'
-    if not force_refresh:
-        cached = get_cached_entry(device_id, cache_key)
-        if cached is not None:
-            return jsonify(cached)
-
-    adb_command = ['shell', f"ls -lh {quote_posix(path)}"]
-    result = run_adb_command(adb_command, device_id)
-    files_data = parse_ls_output(result.stdout, dir_path=path)
-    set_cached_entry(device_id, cache_key, files_data)
-    return jsonify(files_data)
+    files_data = None if force_refresh else get_cached_entry(device_id, cache_key)
+    if files_data is None:
+        adb_command = ['shell', f"ls -lh {quote_posix(path)}"]
+        result = run_adb_command(adb_command, device_id)
+        files_data = parse_ls_output(result.stdout, dir_path=path)
+        set_cached_entry(device_id, cache_key, files_data)
+    return paginate_items(device_id, cache_key, files_data, is_file_manager=True)
 
 
 # =================== 文件操作 API ===================

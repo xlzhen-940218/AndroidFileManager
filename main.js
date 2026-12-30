@@ -409,8 +409,61 @@ const getMediaList = async (deviceId, mediaType) => {
   const projection = MEDIA_PROJECTIONS[mediaType];
   if (!uri || !projection) throw new Error(`不支持的媒体类型: ${mediaType}`);
   const { stdout } = await runAdbCommand(['shell', 'content', 'query', '--uri', uri, '--projection', projection], deviceId);
-  const items = parseAdbOutput(stdout, mediaType);
-  return fillMissingSizes(deviceId, items);
+  return parseAdbOutput(stdout, mediaType);
+};
+
+const paginateItems = async (req, res, cacheKey, allItems, isFileManager = false) => {
+  if (req.query.page === undefined) {
+    return res.json(await fillMissingSizes(req.deviceId, allItems));
+  }
+
+  let page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  let pageSize = parseInt(req.query.page_size, 10) || 36;
+  if (pageSize <= 0) pageSize = 36;
+
+  const q = (req.query.q || '').trim().toLowerCase();
+  const sortField = req.query.sort || 'date';
+  const sortDesc = (req.query.order || 'desc').toLowerCase() !== 'asc';
+
+  const filtered = q
+    ? allItems.filter((it) => (it._display_name || '').toLowerCase().includes(q))
+    : [...allItems];
+
+  const dir = sortDesc ? -1 : 1;
+  filtered.sort((a, b) => {
+    if (isFileManager && Boolean(a.is_dir) !== Boolean(b.is_dir)) {
+      return a.is_dir ? -1 : 1;
+    }
+    if (sortField === 'name') {
+      return (a._display_name || '').localeCompare(b._display_name || '', undefined, { numeric: true }) * dir;
+    }
+    if (sortField === 'size') {
+      return ((a._size || 0) - (b._size || 0)) * dir;
+    }
+    return ((a.date_added || 0) - (b.date_added || 0)) * dir;
+  });
+
+  const total = filtered.length;
+  const totalPages = total > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
+  if (page > totalPages) page = totalPages;
+  const start = (page - 1) * pageSize;
+  const pageItems = filtered.slice(start, start + pageSize);
+
+  const hadZero = pageItems.some((it) => !it._size && !it.is_dir);
+  if (hadZero) {
+    await fillMissingSizes(req.deviceId, pageItems);
+    setCachedEntry(req.deviceId, cacheKey, allItems);
+  }
+
+  const totalSize = filtered.reduce((acc, it) => acc + (it.is_dir ? 0 : (it._size || 0)), 0);
+  return res.json({
+    items: pageItems,
+    total,
+    total_size: totalSize,
+    page,
+    page_size: pageSize,
+    total_pages: totalPages
+  });
 };
 
 // =================== 设备与系统 API ===================
@@ -629,13 +682,13 @@ app.post('/api/storagedir', (req, res) => {
 
 app.get('/api/get_images', deviceIdRequired, async (req, res) => {
   try {
-    if (req.query.refresh !== '1') {
-      const cached = getCachedEntry(req.deviceId, 'media:image');
-      if (cached) return res.json(cached);
+    const cacheKey = 'media:image';
+    let data = req.query.refresh === '1' ? null : getCachedEntry(req.deviceId, cacheKey);
+    if (!data) {
+      data = await getMediaList(req.deviceId, 'image');
+      setCachedEntry(req.deviceId, cacheKey, data);
     }
-    const data = await getMediaList(req.deviceId, 'image');
-    setCachedEntry(req.deviceId, 'media:image', data);
-    res.json(data);
+    return await paginateItems(req, res, cacheKey, data, false);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -643,13 +696,13 @@ app.get('/api/get_images', deviceIdRequired, async (req, res) => {
 
 app.get('/api/get_videos', deviceIdRequired, async (req, res) => {
   try {
-    if (req.query.refresh !== '1') {
-      const cached = getCachedEntry(req.deviceId, 'media:video');
-      if (cached) return res.json(cached);
+    const cacheKey = 'media:video';
+    let data = req.query.refresh === '1' ? null : getCachedEntry(req.deviceId, cacheKey);
+    if (!data) {
+      data = await getMediaList(req.deviceId, 'video');
+      setCachedEntry(req.deviceId, cacheKey, data);
     }
-    const data = await getMediaList(req.deviceId, 'video');
-    setCachedEntry(req.deviceId, 'media:video', data);
-    res.json(data);
+    return await paginateItems(req, res, cacheKey, data, false);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -657,13 +710,13 @@ app.get('/api/get_videos', deviceIdRequired, async (req, res) => {
 
 app.get('/api/get_audios', deviceIdRequired, async (req, res) => {
   try {
-    if (req.query.refresh !== '1') {
-      const cached = getCachedEntry(req.deviceId, 'media:audio');
-      if (cached) return res.json(cached);
+    const cacheKey = 'media:audio';
+    let data = req.query.refresh === '1' ? null : getCachedEntry(req.deviceId, cacheKey);
+    if (!data) {
+      data = await getMediaList(req.deviceId, 'audio');
+      setCachedEntry(req.deviceId, cacheKey, data);
     }
-    const data = await getMediaList(req.deviceId, 'audio');
-    setCachedEntry(req.deviceId, 'media:audio', data);
-    res.json(data);
+    return await paginateItems(req, res, cacheKey, data, false);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -675,21 +728,18 @@ app.get('/api/get_documents', deviceIdRequired, async (req, res) => {
   if (!allowedExts) return res.status(400).json({ error: 'Invalid document type' });
 
   const cacheKey = `doc:${docType}`;
-  if (req.query.refresh !== '1') {
-    const cached = getCachedEntry(req.deviceId, cacheKey);
-    if (cached) return res.json(cached);
-  }
-
   try {
-    const { stdout } = await runAdbCommand(
-      ['shell', 'content', 'query', '--uri', MEDIA_URIS.file, '--projection', MEDIA_PROJECTIONS.file],
-      req.deviceId
-    );
-    const allFiles = parseAdbOutput(stdout, 'file');
-    const filtered = allFiles.filter((item) => allowedExts.has(path.extname(item._display_name).toLowerCase()));
-    const data = await fillMissingSizes(req.deviceId, filtered);
-    setCachedEntry(req.deviceId, cacheKey, data);
-    res.json(data);
+    let data = req.query.refresh === '1' ? null : getCachedEntry(req.deviceId, cacheKey);
+    if (!data) {
+      const { stdout } = await runAdbCommand(
+        ['shell', 'content', 'query', '--uri', MEDIA_URIS.file, '--projection', MEDIA_PROJECTIONS.file],
+        req.deviceId
+      );
+      const allFiles = parseAdbOutput(stdout, 'file');
+      data = allFiles.filter((item) => allowedExts.has(path.extname(item._display_name).toLowerCase()));
+      setCachedEntry(req.deviceId, cacheKey, data);
+    }
+    return await paginateItems(req, res, cacheKey, data, false);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -701,16 +751,14 @@ app.get('/api/get_files', deviceIdRequired, async (req, res) => {
   if (!pathParam.endsWith('/')) pathParam += '/';
 
   const cacheKey = `files:${pathParam}`;
-  if (req.query.refresh !== '1') {
-    const cached = getCachedEntry(req.deviceId, cacheKey);
-    if (cached) return res.json(cached);
-  }
-
   try {
-    const { stdout } = await runAdbCommand(['shell', `ls -lh ${quotePosix(pathParam)}`], req.deviceId);
-    const data = parseLsOutput(stdout, pathParam);
-    setCachedEntry(req.deviceId, cacheKey, data);
-    res.json(data);
+    let data = req.query.refresh === '1' ? null : getCachedEntry(req.deviceId, cacheKey);
+    if (!data) {
+      const { stdout } = await runAdbCommand(['shell', `ls -lh ${quotePosix(pathParam)}`], req.deviceId);
+      data = parseLsOutput(stdout, pathParam);
+      setCachedEntry(req.deviceId, cacheKey, data);
+    }
+    return await paginateItems(req, res, cacheKey, data, true);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }

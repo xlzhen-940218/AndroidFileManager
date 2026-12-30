@@ -74,22 +74,26 @@ class FileServer(
                     Response.Status.OK,
                     JSONObject().put("storage_dir", media.getRootStorageDir().absolutePath)
                 )
-                uri == "/api/get_images" -> rawJsonResponse(
-                    media.getMediaListJson("image", session.parms["refresh"] == "1")
+                uri == "/api/get_images" -> paginateResponse(
+                    session, media.getMediaList("image", session.parms["refresh"] == "1"), false
                 )
-                uri == "/api/get_videos" -> rawJsonResponse(
-                    media.getMediaListJson("video", session.parms["refresh"] == "1")
+                uri == "/api/get_videos" -> paginateResponse(
+                    session, media.getMediaList("video", session.parms["refresh"] == "1"), false
                 )
-                uri == "/api/get_audios" -> rawJsonResponse(
-                    media.getMediaListJson("audio", session.parms["refresh"] == "1")
+                uri == "/api/get_audios" -> paginateResponse(
+                    session, media.getMediaList("audio", session.parms["refresh"] == "1"), false
                 )
                 uri == "/api/get_documents" -> {
                     val docType = session.parms["document_type"] ?: "document"
-                    rawJsonResponse(media.getDocumentsJson(docType, session.parms["refresh"] == "1"))
+                    paginateResponse(
+                        session, media.getDocuments(docType, session.parms["refresh"] == "1"), false
+                    )
                 }
                 uri == "/api/get_files" -> {
                     val path = session.parms["path"] ?: "/sdcard/"
-                    rawJsonResponse(media.getFilesJson(path, session.parms["refresh"] == "1"))
+                    paginateResponse(
+                        session, media.getFiles(path, session.parms["refresh"] == "1"), true
+                    )
                 }
                 uri == "/api/mkdir" && method == Method.POST -> handleMkdir(session)
                 uri == "/api/delete_file" -> handleDeleteFile(session)
@@ -545,5 +549,22 @@ class FileServer(
 
     private fun rawJsonResponse(json: String): Response {
         return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", json)
+    }
+
+    private fun paginateResponse(
+        session: IHTTPSession,
+        items: List<AndroidMediaProvider.MediaItem>,
+        isFileManager: Boolean
+    ): Response {
+        val json = media.paginateJson(
+            items = items,
+            pageParam = session.parms["page"],
+            pageSizeParam = session.parms["page_size"],
+            sortField = session.parms["sort"],
+            order = session.parms["order"],
+            query = session.parms["q"],
+            isFileManager = isFileManager
+        )
+        return rawJsonResponse(json)
     }
 }

@@ -30,6 +30,9 @@
         search: '',
         currentPage: 1,
         itemsPerPage: parseInt(localStorage.getItem('afm_page_size') || '36', 10) || 36,
+        totalItems: 0,
+        totalSize: 0,
+        totalPages: 1,
         currentPath: '/sdcard/',
         files: [],
         filteredFiles: [],
@@ -1102,28 +1105,38 @@
             all: t('file_manager')
         };
         els.currentCategoryTitle.textContent = titleMap[state.category] || '';
-        els.itemTotalPill.textContent = t('items_unit', state.filteredFiles.length);
+        els.itemTotalPill.textContent = t('items_unit', state.totalItems);
     }
 
-    async function loadCurrentCategory(showSpin = false) {
+    function buildCategoryUrl({ page = state.currentPage, pageSize = state.itemsPerPage, refresh = false } = {}) {
+        let base = '';
+        switch (state.category) {
+            case 'image': base = `/api/get_images?id=${encodeURIComponent(serialId)}`; break;
+            case 'video': base = `/api/get_videos?id=${encodeURIComponent(serialId)}`; break;
+            case 'audio': base = `/api/get_audios?id=${encodeURIComponent(serialId)}`; break;
+            case 'document': base = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=document`; break;
+            case 'apk': base = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=apk`; break;
+            case 'zip': base = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=zip`; break;
+            case 'all': base = `/api/get_files?id=${encodeURIComponent(serialId)}&path=${encodeURIComponent(state.currentPath)}`; break;
+        }
+        const qs = `&page=${page}&page_size=${pageSize}&sort=${encodeURIComponent(state.sortField)}&order=${state.sortDesc ? 'desc' : 'asc'}`
+            + (state.search.trim() ? `&q=${encodeURIComponent(state.search.trim())}` : '')
+            + (refresh ? '&refresh=1' : '');
+        return base + qs;
+    }
+
+    async function loadCurrentCategory(showSpin = false, keepPage = false) {
         if (!serialId) return;
         state.loading = true;
-        state.selectedPaths.clear();
+        if (!keepPage) {
+            state.currentPage = 1;
+            state.selectedPaths.clear();
+        }
         updateBatchBar();
         if (showSpin) els.refreshFilesBtn.classList.add('spinning');
         renderSkeletons();
 
-        let url = '';
-        switch (state.category) {
-            case 'image': url = `/api/get_images?id=${encodeURIComponent(serialId)}`; break;
-            case 'video': url = `/api/get_videos?id=${encodeURIComponent(serialId)}`; break;
-            case 'audio': url = `/api/get_audios?id=${encodeURIComponent(serialId)}`; break;
-            case 'document': url = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=document`; break;
-            case 'apk': url = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=apk`; break;
-            case 'zip': url = `/api/get_documents?id=${encodeURIComponent(serialId)}&document_type=zip`; break;
-            case 'all': url = `/api/get_files?id=${encodeURIComponent(serialId)}&path=${encodeURIComponent(state.currentPath)}`; break;
-        }
-        if (showSpin) url += '&refresh=1';
+        const url = buildCategoryUrl({ page: state.currentPage, pageSize: state.itemsPerPage, refresh: showSpin });
 
         try {
             const resp = await fetch(url);
@@ -1134,16 +1147,34 @@
             const data = await resp.json();
             if (!resp.ok) throw new Error(data.details || data.error || 'Load failed');
 
-            state.files = normalizeFiles(data, state.category === 'all' ? null : state.category);
-            const countEl = document.getElementById(`count-${state.category}`);
-            if (countEl) countEl.textContent = state.files.length;
+            const isPaginated = data && !Array.isArray(data) && Array.isArray(data.items);
+            const rawItems = isPaginated ? data.items : (Array.isArray(data) ? data : []);
+            state.files = normalizeFiles(rawItems, state.category === 'all' ? null : state.category);
+            state.filteredFiles = state.files;
+            state.totalItems = isPaginated ? (data.total || 0) : state.files.length;
+            state.totalSize = isPaginated
+                ? (data.total_size || 0)
+                : state.files.reduce((acc, f) => acc + (f.type === 'folder' ? 0 : (f.rawSize || 0)), 0);
+            state.totalPages = isPaginated
+                ? Math.max(1, data.total_pages || 1)
+                : Math.max(1, Math.ceil(state.totalItems / state.itemsPerPage));
+            if (isPaginated && data.page) state.currentPage = data.page;
 
-            state.currentPage = 1;
-            applyFilterAndSort();
+            if (!state.search.trim()) {
+                const countEl = document.getElementById(`count-${state.category}`);
+                if (countEl) countEl.textContent = state.totalItems;
+            }
+
+            updateCategoryHeading();
+            renderFiles();
+            updateBatchBar();
         } catch (err) {
             console.error(err);
             state.files = [];
             state.filteredFiles = [];
+            state.totalItems = 0;
+            state.totalSize = 0;
+            state.totalPages = 1;
             renderFiles();
             showToast(err.message || '加载文件列表失败', 'error');
         } finally {
@@ -1153,28 +1184,7 @@
     }
 
     function applyFilterAndSort() {
-        const q = state.search.trim().toLowerCase();
-        let list = q
-            ? state.files.filter((f) => f.name.toLowerCase().includes(q) || f.type.includes(q))
-            : [...state.files];
-
-        const dir = state.sortDesc ? -1 : 1;
-        list.sort((a, b) => {
-            if (state.category === 'all' && (a.type === 'folder') !== (b.type === 'folder')) {
-                return a.type === 'folder' ? -1 : 1;
-            }
-            if (state.sortField === 'name') {
-                return a.name.localeCompare(b.name, undefined, { numeric: true }) * dir;
-            }
-            if (state.sortField === 'size') {
-                return (a.rawSize - b.rawSize) * dir;
-            }
-            return (a.rawDate - b.rawDate) * dir;
-        });
-
-        state.filteredFiles = list;
-        updateCategoryHeading();
-        renderFiles();
+        loadCurrentCategory(false, false);
     }
 
     // ================= 路径面包屑 =================
@@ -1231,21 +1241,16 @@
     // ================= 渲染文件列表 =================
 
     function getCurrentPageFiles() {
-        const start = (state.currentPage - 1) * state.itemsPerPage;
-        return state.filteredFiles.slice(start, start + state.itemsPerPage);
+        return state.filteredFiles;
     }
 
     function updateStatusSummary() {
         if (!els.statusSummary) return;
-        const totalSize = state.filteredFiles.reduce((acc, f) => acc + (f.type === 'folder' ? 0 : (f.rawSize || 0)), 0);
         const selCount = state.selectedPaths.size;
         if (selCount > 0) {
-            const selSize = state.files
-                .filter((f) => state.selectedPaths.has(f.data) && f.type !== 'folder')
-                .reduce((acc, f) => acc + (f.rawSize || 0), 0);
-            els.statusSummary.textContent = `${t('items_unit', state.filteredFiles.length)} · ${formatFileSize(totalSize)}  |  ${t('selected_unit', selCount)} (${formatFileSize(selSize)})`;
+            els.statusSummary.textContent = `${t('items_unit', state.totalItems)} · ${formatFileSize(state.totalSize)}  |  ${t('selected_unit', selCount)}`;
         } else {
-            els.statusSummary.textContent = `${t('items_unit', state.filteredFiles.length)} · ${formatFileSize(totalSize)}`;
+            els.statusSummary.textContent = `${t('items_unit', state.totalItems)} · ${formatFileSize(state.totalSize)}`;
         }
     }
 
@@ -1305,8 +1310,8 @@
         const allPageSelected = pageFiles.length > 0 && pageFiles.every((f) => state.selectedPaths.has(f.data));
         els.selectAllCheckbox.checked = allPageSelected;
 
-        const totalCount = state.filteredFiles.length;
-        const allPagesSelected = totalCount > 0 && state.filteredFiles.every((f) => state.selectedPaths.has(f.data));
+        const totalCount = state.totalItems;
+        const allPagesSelected = totalCount > 0 && state.selectedPaths.size >= totalCount;
         if (els.selectAllPagesBtn && els.selectAllPagesLabel) {
             els.selectAllPagesBtn.style.display = totalCount > 0 ? 'inline-flex' : 'none';
             els.selectAllPagesLabel.textContent = allPagesSelected
@@ -1445,8 +1450,8 @@
     }
 
     function renderPagination() {
-        const total = state.filteredFiles.length;
-        const totalPages = Math.ceil(total / state.itemsPerPage);
+        const total = state.totalItems;
+        const totalPages = state.totalPages;
         els.paginationBar.style.display = 'flex';
         if (totalPages <= 1) {
             els.paginationInfo.textContent = '';
@@ -1465,7 +1470,7 @@
             if (!disabled && !active) {
                 btn.addEventListener('click', () => {
                     state.currentPage = page;
-                    renderFiles();
+                    loadCurrentCategory(false, true);
                     els.filesViewport.scrollTop = 0;
                 });
             }
@@ -2346,19 +2351,19 @@
             applyFilterAndSort();
         });
 
-        // 搜索
+        // 搜索（防抖 250ms 触发服务端分页搜索）
+        let searchTimer = null;
         els.searchInput.addEventListener('input', () => {
             state.search = els.searchInput.value;
             els.clearSearchBtn.style.display = state.search ? 'block' : 'none';
-            state.currentPage = 1;
-            applyFilterAndSort();
+            if (searchTimer) clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => loadCurrentCategory(false, false), 250);
         });
         els.clearSearchBtn.addEventListener('click', () => {
             state.search = '';
             els.searchInput.value = '';
             els.clearSearchBtn.style.display = 'none';
-            state.currentPage = 1;
-            applyFilterAndSort();
+            loadCurrentCategory(false, false);
         });
 
         // 多选模式 & 批量操作
@@ -2385,11 +2390,26 @@
             renderFiles();
         });
         if (els.selectAllPagesBtn) {
-            els.selectAllPagesBtn.addEventListener('click', () => {
-                const allSelected = state.filteredFiles.length > 0 && state.filteredFiles.every((f) => state.selectedPaths.has(f.data));
+            els.selectAllPagesBtn.addEventListener('click', async () => {
+                const allSelected = state.totalItems > 0 && state.selectedPaths.size >= state.totalItems;
                 if (allSelected) {
                     state.selectedPaths.clear();
-                } else {
+                    updateBatchBar();
+                    renderFiles();
+                    return;
+                }
+                if (state.totalItems <= state.filteredFiles.length) {
+                    state.filteredFiles.forEach((f) => state.selectedPaths.add(f.data));
+                    updateBatchBar();
+                    renderFiles();
+                    return;
+                }
+                try {
+                    const resp = await fetch(buildCategoryUrl({ page: 1, pageSize: Math.max(state.totalItems, 100000), refresh: false }));
+                    const data = await resp.json();
+                    const allItems = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+                    allItems.forEach((it) => { if (it._data) state.selectedPaths.add(it._data); });
+                } catch (_) {
                     state.filteredFiles.forEach((f) => state.selectedPaths.add(f.data));
                 }
                 updateBatchBar();
@@ -2419,8 +2439,7 @@
             els.pageSizeSelect.addEventListener('change', () => {
                 state.itemsPerPage = parseInt(els.pageSizeSelect.value, 10) || 36;
                 localStorage.setItem('afm_page_size', String(state.itemsPerPage));
-                state.currentPage = 1;
-                renderFiles();
+                loadCurrentCategory(false, false);
             });
         }
 
