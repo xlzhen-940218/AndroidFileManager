@@ -4,7 +4,9 @@
 
 ## 🧩 Project Overview
 
-**Android File Manager** is a Material Design 3 web-based & system-tray desktop file explorer for Android devices. It provides both **Python (Flask)** and **Node.js (Express)** backends, communicates with Android devices over **ADB (Android Debug Bridge)**, generates media thumbnails with **FFmpeg**, and delivers a responsive desktop & mobile UI with server-side index caching, multi-format previews, and batch file operations.
+**Android File Manager** is a Material Design 3 file management suite for Android devices, available in **two modes**:
+1. **PC Desktop & Web Mode (USB / ADB)**: Provides both **Python (Flask)** and **Node.js (Express)** backends with a desktop system-tray launcher, communicating over **ADB** with **FFmpeg** thumbnail generation.
+2. **Standalone Android App Mode (Wireless LAN, Pure Kotlin)**: Runs a native Kotlin HTTP server directly on your phone — **no Python, no ADB, and no USB cable required**. Any device on the same LAN can manage your phone's files in a browser after notification-bar 6-digit code authorization.
 
 ---
 
@@ -16,19 +18,32 @@
 ### Material Design 3 File Manager (Grid & List Views)
 ![Main File Manager](preview/main_grid_dark.png)
 
-### Centered Preview Dialog & Mobile Responsive View
-| Centered Preview Modal | Mobile View (`390×844`) |
-| --- | --- |
-| ![Preview Modal](preview/preview_modal_dark.png) | ![Mobile View](preview/mobile_view_dark.png) |
+### Centered Preview Modal
+![Preview Modal](preview/preview_modal_dark.png)
+
+### Android Native App & Mobile Web View
+| Android Native App (Kotlin LAN Server) | Mobile Responsive Web View |
+| :---: | :---: |
+| <img src="preview/android_app.png" width="320" alt="Android Native App" /> | <img src="preview/mobile_view_dark.png" width="320" alt="Mobile Web View" /> |
 
 ---
 
 ## ✨ Features
 
-- 🔌 **Device Connection & Live Status**
+- 📱 **Standalone Android App (Pure Kotlin LAN Server)**
+  - **Zero PC Dependencies**: Built natively in Kotlin with an embedded NanoHTTPD server — no Python runtime or ADB required
+  - **Smart 5-Digit Port**: Defaults to port `15001` and automatically increments (`+1`) if occupied
+  - **Notification-Bar Authorization**: Incoming LAN visitors must request access; a 6-digit verification code pops up in the phone's notification bar (**1-minute validity**). Post-verification session duration is configurable in-app (`15 min` / `30 min` / `1 hour` / `3 hours` / `24 hours` / `Permanent`) with one-tap **Revoke All**
+  - **Full 7-Language Mobile i18n**: Native Android resources (`values-*`) follow system language automatically, and the LAN authorization page (`auth.html`) includes a 7-language switcher synced with the Web UI
+
+- 🔌 **PC Device Connection & Live Status (ADB)**
   - Automatic ADB device scanning with **multi-device switching**, `unauthorized` prompts, and USB debugging setup guide
   - Live device brand/model, Android version, storage usage, battery level, and charging status
   - Real-time device screen capture preview with manual refresh & disconnect alert banner
+
+- ⚡ **True Server-Side Pagination & Index Cache**
+  - **Fast with Thousands of Files**: Python, Node.js, and Android Kotlin backends all support true server-side pagination (`page`, `page_size`), sorting (`sort`, `order`), and search (`q`) so large galleries load instantaneously
+  - **Persistent Index Cache**: Caches file indices in memory and `storage/<device_id>/.index_cache.json` on PC, automatically invalidating on file changes and supporting manual force-refresh (`refresh=1`)
 
 - 🗂️ **Categories & Full File Explorer**
   - **Media & Categories**: Images, Videos, Audios, Documents, APKs, Archives (with automatic `stat` fallback when MediaStore reports `0 B`)
@@ -36,12 +51,8 @@
 
 - 🎨 **Material Design 3 UI & 7-Language Support**
   - **Material Design 3**: Authentic M3 Dark Theme (`#1C1B1F` surface hierarchy, `#D0BCFF` Tone 80 primary, pill indicators, `28px` dialogs) and clean Light Theme
-  - **7 Built-in Languages**: 简体中文, English, 日本語, 한국어, Français, Deutsch, Español (auto-detected & persisted)
+  - **7 Built-in Languages**: 简体中文, English, 日本語, 한국어, Français, Deutsch, Español (auto-detected & persisted across both Web UI and Android App)
   - **Grid / List Views** with sticky sortable table headers, page-size selector (`36 / 72 / 120 / All`), instant search (`/`), and full **mobile responsiveness**
-
-- ⚡ **Server-Side Index Cache**
-  - Both Python and Node.js backends cache file lists in memory and `storage/<device_id>/.index_cache.json` for instant page reloads
-  - Automatically invalidates cache on file changes and supports manual force-refresh (`refresh=1`)
 
 - 👁️ **Centered Preview Modal & Lightbox**
   - **Images / Videos / Audios / Documents**: Centered M3 preview dialog with prev/next buttons (`←` / `→`) and mobile swipe gestures
@@ -62,15 +73,17 @@
 
 ## 📦 Download & Install
 
-Prebuilt binaries for **Windows** and **Linux** (`x64` and `arm64`) are available on the GitHub **Releases** page:
+Prebuilt binaries for **Windows**, **Linux** (`x64` & `arm64`), and **Android** are published on the GitHub **Releases** page:
 
-| Platform | Architecture | Installer | Portable |
+| Platform | Architecture | Installer / Package | Portable |
 | --- | --- | --- | --- |
+| **Android** | Universal (API 24+) | `AndroidFileManager-android-release.apk` | — |
 | **Windows** | `x64` | `AndroidFileManager-Setup-win-x64.exe` | `AndroidFileManager-portable-win-x64.zip` |
 | **Windows** | `arm64` | `AndroidFileManager-Setup-win-arm64.exe` | `AndroidFileManager-portable-win-arm64.zip` |
 | **Linux** | `x64` | `AndroidFileManager-linux-x64.deb` | `AndroidFileManager-linux-x64.tar.gz` |
 | **Linux** | `arm64` | `AndroidFileManager-linux-arm64.deb` | `AndroidFileManager-linux-arm64.tar.gz` |
 
+- **Android**: Install the APK, grant **All Files Access** & **Notifications** permissions, toggle the server switch, and open the displayed LAN URL (`http://<phone-ip>:15001`) from any browser on your local network.
 - **Windows**: Run the `.exe` installer (or extract the `.zip` and run `AndroidFileManager.exe`). The app minimizes to the system tray and opens the browser automatically.
 - **Linux (.deb)**:
   ```bash
@@ -78,13 +91,13 @@ Prebuilt binaries for **Windows** and **Linux** (`x64` and `arm64`) are availabl
   ```
 - **Linux (.tar.gz)**: Extract and run `./install.sh` to register the desktop entry and `android-file-manager` command.
 
-> 💡 Make sure **USB Debugging** is enabled on your Android device before connecting. If `adb` or `ffmpeg` is missing on first launch, the backend will attempt to guide/install them automatically.
+> 💡 For PC USB mode, make sure **USB Debugging** is enabled on your Android device. If `adb` or `ffmpeg` is missing on first launch, the backend will attempt to guide/install them automatically.
 
 ---
 
 ## 🔧 Run from Source
 
-### 1. Prerequisites
+### 1. Prerequisites (PC Mode)
 - Android device with **USB Debugging** enabled (`adb devices`)
 - **ADB** (`platform-tools`) and **FFmpeg**
 
@@ -116,6 +129,15 @@ node main.js
 
 Open `http://localhost:5001/` in your browser.
 
+### 4. Android App (Kotlin)
+
+Open the [`android/`](android/) directory in Android Studio (JDK 17 / Gradle 8.9), or build via Gradle:
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
 ---
 
 ## 🚀 CI/CD Release Workflows
@@ -127,13 +149,11 @@ PC and Android releases are published independently via two GitHub Actions workf
   git tag v1.0.0
   git push origin v1.0.0
   ```
-- **Android Mobile App (Pure Kotlin LAN Server, no Python/ADB required)** — [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml):
+- **Android Mobile App (Pure Kotlin LAN Server)** — [`.github/workflows/release-android.yml`](.github/workflows/release-android.yml):
   ```bash
   git tag android-v1.0.0
   git push origin android-v1.0.0
   ```
-  - Runs an embedded Kotlin HTTP server (`0.0.0.0:15001`, auto-incrementing `+1` if occupied) directly on Android over LAN.
-  - LAN visitors must request authorization; a 6-digit code pops up in the phone's notification bar (**1-minute validity**), and post-authorization session duration is configurable inside the app (`15m` / `30m` / `1h` / `3h` / `24h` / `Permanent`).
 - Both workflows also support manual dispatch from **Actions → Run workflow**.
 
 ---
@@ -142,11 +162,12 @@ PC and Android releases are published independently via two GitHub Actions workf
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | HTML5 · CSS3 (Material Design 3 Light/Dark) · Vanilla JS (7-language i18n) |
-| **Backend** | Python + Flask (`main.py`) · Node.js + Express (`main.js`) |
+| **Web Frontend** | HTML5 · CSS3 (Material Design 3 Light/Dark) · Vanilla JS (7-language i18n) |
+| **PC Backends** | Python + Flask (`main.py`) · Node.js + Express (`main.js`) |
+| **Android App** | Pure Kotlin · NanoHTTPD · Material Design 3 · Foreground Service · 7-language i18n |
 | **Desktop Tray** | `pystray` · `Pillow` · `Werkzeug` (`tray_app.py`) |
 | **Device & Media** | ADB (Android Debug Bridge) · FFmpeg |
-| **Packaging** | PyInstaller · Inno Setup (Win) · `dpkg-deb` (Linux) · GitHub Actions |
+| **Packaging & CI** | PyInstaller · Inno Setup (Win) · `dpkg-deb` (Linux) · Gradle (Android) · GitHub Actions |
 
 ---
 
