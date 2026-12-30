@@ -4,7 +4,22 @@
 
 ## 🧩 Project Overview
 
-**Android File Manager** is a modern web-based & system-tray desktop file explorer for Android devices. It provides both **Python (Flask)** and **Node.js (Express)** backends, communicates with Android devices over **ADB (Android Debug Bridge)**, generates media thumbnails with **FFmpeg**, and delivers a responsive UI with multi-format previews and batch file operations.
+**Android File Manager** is a Material Design 3 web-based & system-tray desktop file explorer for Android devices. It provides both **Python (Flask)** and **Node.js (Express)** backends, communicates with Android devices over **ADB (Android Debug Bridge)**, generates media thumbnails with **FFmpeg**, and delivers a responsive desktop & mobile UI with server-side index caching, multi-format previews, and batch file operations.
+
+---
+
+## 📸 Screenshots
+
+### Device Connection & Live Status
+![Device Connection](preview/connect_dark.png)
+
+### Material Design 3 File Manager (Grid & List Views)
+![Main File Manager](preview/main_grid_dark.png)
+
+### Centered Preview Dialog & Mobile Responsive View
+| Centered Preview Modal | Mobile View (`390×844`) |
+| --- | --- |
+| ![Preview Modal](preview/preview_modal_dark.png) | ![Mobile View](preview/mobile_view_dark.png) |
 
 ---
 
@@ -13,29 +28,35 @@
 - 🔌 **Device Connection & Live Status**
   - Automatic ADB device scanning with **multi-device switching**, `unauthorized` prompts, and USB debugging setup guide
   - Live device brand/model, Android version, storage usage, battery level, and charging status
-  - Real-time device screen capture preview with manual refresh
+  - Real-time device screen capture preview with manual refresh & disconnect alert banner
 
 - 🗂️ **Categories & Full File Explorer**
-  - **Media & Categories**: Images, Videos, Audios, Documents, APKs, Archives
-  - **File Manager**: Full internal storage browsing, breadcrumb navigation, and folder creation
+  - **Media & Categories**: Images, Videos, Audios, Documents, APKs, Archives (with automatic `stat` fallback when MediaStore reports `0 B`)
+  - **File Manager**: Full internal storage browsing, breadcrumb navigation, parent directory button (`↑`), quick-access folder chips (`Download`, `DCIM`, `Pictures`, `Documents`, `PC`), and folder creation
 
-- 🎨 **Modern UI & 7-Language Support**
+- 🎨 **Material Design 3 UI & 7-Language Support**
+  - **Material Design 3**: Authentic M3 Dark Theme (`#1C1B1F` surface hierarchy, `#D0BCFF` Tone 80 primary, pill indicators, `28px` dialogs) and clean Light Theme
   - **7 Built-in Languages**: 简体中文, English, 日本語, 한국어, Français, Deutsch, Español (auto-detected & persisted)
-  - **Light / Dark Theme** toggle, **Grid / List View**, sorting by **Date / Name / Size**, and instant search (shortcut `/`)
-  - Context menu, multi-select batch download / batch delete, and configurable local cache/export directory
+  - **Grid / List Views** with sticky sortable table headers, page-size selector (`36 / 72 / 120 / All`), instant search (`/`), and full **mobile responsiveness**
 
-- 👁️ **Multi-format Inline Preview & Lightbox**
-  - **Images**: High-resolution preview + full-screen lightbox (`←` / `→` navigation, `Esc` to close)
-  - **Video / Audio**: HTTP Range streaming playback with duration display and auto-stop on drawer close
+- ⚡ **Server-Side Index Cache**
+  - Both Python and Node.js backends cache file lists in memory and `storage/<device_id>/.index_cache.json` for instant page reloads
+  - Automatically invalidates cache on file changes and supports manual force-refresh (`refresh=1`)
+
+- 👁️ **Centered Preview Modal & Lightbox**
+  - **Images / Videos / Audios / Documents**: Centered M3 preview dialog with prev/next buttons (`←` / `→`) and mobile swipe gestures
+  - **Images**: High-resolution preview + full-screen lightbox with zoom & rotate controls
+  - **Video / Audio**: HTTP Range streaming playback with duration display and auto-stop on close
   - **Documents & Code**: Embedded PDF viewer and text/code preview (`.txt`, `.md`, `.json`, `.xml`, `.log`, etc.) with one-click copy
 
-- 📤 **Drag & Drop Upload Queue**
-  - Drop files anywhere on the window or inside the upload modal
-  - Multi-file upload queue, overall progress bar, and automatic Android media scanner refresh
+- 📤 **Smart Upload & Batch Operations**
+  - **Auto-Classified & Folder Upload**: Upload individual files or entire folders (click or drag & drop); non-File-Manager uploads automatically route by file type to `/sdcard/PC/<type>/` while preserving folder hierarchy
+  - **Skip Existing Files**: Batch pre-check via `/api/check_exists` skips files already on the device to prevent duplicates
+  - **Per-File Progress & Resilience**: Individual file progress bars, queue auto-scroll, cancel support, and graceful error continuation
+  - **Batch Actions**: Select current page or all pages (`Ctrl+A`), batch ZIP download, move/copy on device, and chunked batch delete with live progress
 
 - 🖥️ **Desktop System Tray Mode**
   - Launches silently into the **system tray** without a console window and automatically opens your browser to the file manager
-  - Tray menu for quick access to File Manager, Device Connection, Local Cache Folder, and ADB Server Restart
 
 ---
 
@@ -114,7 +135,7 @@ GitHub Actions workflow [`.github/workflows/release.yml`](.github/workflows/rele
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | HTML5 · CSS3 (Light/Dark tokens) · Vanilla JS (7-language i18n) |
+| **Frontend** | HTML5 · CSS3 (Material Design 3 Light/Dark) · Vanilla JS (7-language i18n) |
 | **Backend** | Python + Flask (`main.py`) · Node.js + Express (`main.js`) |
 | **Desktop Tray** | `pystray` · `Pillow` · `Werkzeug` (`tray_app.py`) |
 | **Device & Media** | ADB (Android Debug Bridge) · FFmpeg |

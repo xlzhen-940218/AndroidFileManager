@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Android 文件管理器</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=10">
 </head>
 
 <body>
@@ -179,9 +179,33 @@
                 </div>
             </header>
 
+            <!-- 设备断线提醒条 -->
+            <div class="disconnect-banner" id="disconnectBanner" style="display:none;">
+                <div class="disconnect-left">
+                    <i class="fas fa-plug-circle-xmark"></i>
+                    <span data-lang="device_disconnected">设备连接已断开，请检查 USB 数据线或重新授权</span>
+                </div>
+                <a href="/" class="batch-btn" data-lang="reconnect">重新连接</a>
+            </div>
+
             <!-- 子栏：面包屑路径栏 + 统计信息 -->
             <div class="subbar" id="subbar">
-                <div class="path-bar" id="pathBar" style="display:none;"></div>
+                <div class="path-bar-wrap" id="pathBarWrap" style="display:none;">
+                    <div class="path-top-row">
+                        <button class="tool-btn" id="goUpBtn" title="返回上级">
+                            <i class="fas fa-arrow-up"></i>
+                        </button>
+                        <div class="path-bar" id="pathBar"></div>
+                    </div>
+                    <div class="quick-paths" id="quickPaths">
+                        <button class="quick-path-chip" data-path="/sdcard/"><i class="fas fa-hard-drive"></i> <span data-lang="home">内部存储</span></button>
+                        <button class="quick-path-chip" data-path="/sdcard/Download/"><i class="fas fa-download"></i> Download</button>
+                        <button class="quick-path-chip" data-path="/sdcard/DCIM/"><i class="fas fa-camera"></i> DCIM</button>
+                        <button class="quick-path-chip" data-path="/sdcard/Pictures/"><i class="fas fa-image"></i> Pictures</button>
+                        <button class="quick-path-chip" data-path="/sdcard/Documents/"><i class="fas fa-file-lines"></i> Documents</button>
+                        <button class="quick-path-chip" data-path="/sdcard/PC/"><i class="fas fa-laptop"></i> PC</button>
+                    </div>
+                </div>
                 <div class="category-heading" id="categoryHeading">
                     <h2 id="currentCategoryTitle">图片</h2>
                     <span class="item-total-pill" id="itemTotalPill">0 项</span>
@@ -195,12 +219,24 @@
                         <input type="checkbox" id="selectAllCheckbox">
                         <span data-lang="select_all">全选本页</span>
                     </label>
+                    <button class="batch-btn" id="selectAllPagesBtn" type="button">
+                        <i class="fas fa-check-double"></i>
+                        <span id="selectAllPagesLabel">全选全部</span>
+                    </button>
                     <span class="batch-count" id="batchCount">已选 0 项</span>
                 </div>
                 <div class="batch-actions">
                     <button class="batch-btn" id="batchDownloadBtn">
-                        <i class="fas fa-download"></i>
-                        <span data-lang="download">下载</span>
+                        <i class="fas fa-file-zipper"></i>
+                        <span data-lang="download">打包下载</span>
+                    </button>
+                    <button class="batch-btn" id="batchMoveBtn">
+                        <i class="fas fa-drive-file-move fa-arrow-right-to-bracket"></i>
+                        <span data-lang="move_to">移动到</span>
+                    </button>
+                    <button class="batch-btn" id="batchCopyBtn">
+                        <i class="fas fa-copy"></i>
+                        <span data-lang="copy_to">复制到</span>
                     </button>
                     <button class="batch-btn danger" id="batchDeleteBtn">
                         <i class="fas fa-trash-can"></i>
@@ -213,16 +249,35 @@
                 </div>
             </div>
 
+            <!-- 列表视图表头 -->
+            <div class="list-table-header" id="listTableHeader" style="display:none;">
+                <div class="lth-check"></div>
+                <button class="lth-col lth-name" data-sort="name"><span data-lang="col_name">名称</span> <i class="fas fa-sort"></i></button>
+                <div class="lth-col lth-type"><span data-lang="type">类型</span></div>
+                <button class="lth-col lth-size" data-sort="size"><span data-lang="size">大小</span> <i class="fas fa-sort"></i></button>
+                <button class="lth-col lth-date" data-sort="date"><span data-lang="date">时间</span> <i class="fas fa-sort"></i></button>
+                <div class="lth-actions"></div>
+            </div>
+
             <!-- 文件列表容器 -->
             <div class="files-viewport" id="filesViewport">
                 <div class="grid-view active" id="gridView"></div>
                 <div class="list-view" id="listView"></div>
             </div>
 
-            <!-- 分页底栏 -->
-            <footer class="pagination-bar" id="paginationBar" style="display:none;">
-                <div class="pagination-info" id="paginationInfo"></div>
-                <div class="pagination-controls" id="pagination"></div>
+            <!-- 底部状态与分页栏 -->
+            <footer class="pagination-bar" id="paginationBar">
+                <div class="status-summary" id="statusSummary">0 项</div>
+                <div class="pagination-right">
+                    <select id="pageSizeSelect" class="page-size-select" aria-label="Page Size">
+                        <option value="36">36 / 页</option>
+                        <option value="72">72 / 页</option>
+                        <option value="120">120 / 页</option>
+                        <option value="999999">全部</option>
+                    </select>
+                    <div class="pagination-info" id="paginationInfo"></div>
+                    <div class="pagination-controls" id="pagination"></div>
+                </div>
             </footer>
         </main>
 
@@ -263,6 +318,8 @@
         <button class="ctx-item" data-action="preview"><i class="fas fa-eye"></i><span data-lang="ctx_open">打开 / 预览</span></button>
         <button class="ctx-item" data-action="download"><i class="fas fa-download"></i><span data-lang="download">下载</span></button>
         <button class="ctx-item" data-action="rename"><i class="fas fa-pen"></i><span data-lang="rename">重命名</span></button>
+        <button class="ctx-item" data-action="move"><i class="fas fa-arrow-right-to-bracket"></i><span data-lang="move_to">移动到</span></button>
+        <button class="ctx-item" data-action="copy"><i class="fas fa-clone"></i><span data-lang="copy_to">复制到</span></button>
         <button class="ctx-item" data-action="copy_path"><i class="fas fa-copy"></i><span data-lang="copy_path">复制路径</span></button>
         <div class="ctx-divider"></div>
         <button class="ctx-item danger" data-action="delete"><i class="fas fa-trash-can"></i><span data-lang="delete">删除</span></button>
@@ -342,6 +399,9 @@
         <div class="lightbox-toolbar">
             <span class="lightbox-title" id="lightboxTitle"></span>
             <div class="lightbox-actions">
+                <button class="lightbox-btn" id="lightboxZoomOut" title="缩小"><i class="fas fa-magnifying-glass-minus"></i></button>
+                <button class="lightbox-btn" id="lightboxZoomIn" title="放大"><i class="fas fa-magnifying-glass-plus"></i></button>
+                <button class="lightbox-btn" id="lightboxRotate" title="旋转"><i class="fas fa-rotate-right"></i></button>
                 <button class="lightbox-btn" id="lightboxDownload" title="下载"><i class="fas fa-download"></i></button>
                 <button class="lightbox-btn" id="lightboxClose" title="关闭 (Esc)"><i class="fas fa-xmark"></i></button>
             </div>
@@ -353,10 +413,33 @@
         <button class="lightbox-nav next" id="lightboxNext"><i class="fas fa-chevron-right"></i></button>
     </div>
 
+    <!-- 批量操作进度模态框 -->
+    <div class="modal-backdrop" id="batchProgressModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title"><i class="fas fa-trash-can" style="color:var(--danger)"></i> <span id="batchProgressTitle">正在删除...</span></h3>
+            </div>
+            <div class="modal-body">
+                <div class="upload-progress-wrap" style="display:flex;">
+                    <div class="progress-head">
+                        <span id="batchProgressLabel" class="batch-progress-label">--</span>
+                        <span id="batchProgressText">0%</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill danger-fill" id="batchProgressFill"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="secondary-btn" id="batchProgressStop" data-lang="stop_action">停止</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast 通知容器 -->
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=11"></script>
 </body>
 
 </html>

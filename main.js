@@ -376,12 +376,41 @@ const parseLsOutput = (lsText, dirPath) => {
   return result;
 };
 
+const fillMissingSizes = async (deviceId, items) => {
+  const zeroItems = items.filter((it) => !it._size && it._data);
+  if (!zeroItems.length) return items;
+
+  const sizeMap = {};
+  const batchSize = 60;
+  for (let i = 0; i < zeroItems.length; i += batchSize) {
+    const chunk = zeroItems.slice(i, i + batchSize);
+    const quoted = chunk.map((it) => quotePosix(it._data)).join(' ');
+    try {
+      const { stdout } = await runAdbCommand(['shell', `stat -c '%s|%n' ${quoted} 2>/dev/null || true`], deviceId, 15000);
+      for (const line of stdout.split('\n')) {
+        const idx = line.indexOf('|');
+        if (idx > 0) {
+          const sz = parseInt(line.slice(0, idx).trim(), 10);
+          const p = line.slice(idx + 1).trim();
+          if (!Number.isNaN(sz) && p) sizeMap[p] = sz;
+        }
+      }
+    } catch (_) {}
+  }
+
+  for (const it of zeroItems) {
+    if (sizeMap[it._data]) it._size = sizeMap[it._data];
+  }
+  return items;
+};
+
 const getMediaList = async (deviceId, mediaType) => {
   const uri = MEDIA_URIS[mediaType];
   const projection = MEDIA_PROJECTIONS[mediaType];
   if (!uri || !projection) throw new Error(`不支持的媒体类型: ${mediaType}`);
   const { stdout } = await runAdbCommand(['shell', 'content', 'query', '--uri', uri, '--projection', projection], deviceId);
-  return parseAdbOutput(stdout, mediaType);
+  const items = parseAdbOutput(stdout, mediaType);
+  return fillMissingSizes(deviceId, items);
 };
 
 // =================== 设备与系统 API ===================
@@ -459,9 +488,72 @@ const getBatteryInfo = async (deviceId) => {
   }
 };
 
+// =================== 服务端列表与设备信息缓存 ===================
+const INDEX_CACHE = new Map();
+const DEVICE_INFO_TTL_MS = 15000;
+
+const getDiskCachePath = (deviceId) => {
+  const devDir = path.join(STORAGE_DIR, sanitizeFilename(deviceId));
+  ensureDirectory(devDir);
+  return path.join(devDir, '.index_cache.json');
+};
+
+const loadDeviceCache = (deviceId) => {
+  if (INDEX_CACHE.has(deviceId)) return INDEX_CACHE.get(deviceId);
+  let loaded = {};
+  const cacheFile = getDiskCachePath(deviceId);
+  if (fs.existsSync(cacheFile)) {
+    try {
+      loaded = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) || {};
+    } catch (_) {
+      loaded = {};
+    }
+  }
+  INDEX_CACHE.set(deviceId, loaded);
+  return loaded;
+};
+
+const saveDeviceCache = (deviceId, cacheObj) => {
+  try {
+    fs.writeFileSync(getDiskCachePath(deviceId), JSON.stringify(cacheObj), 'utf8');
+  } catch (_) {}
+};
+
+const getCachedEntry = (deviceId, key, maxAgeMs = null) => {
+  const cache = loadDeviceCache(deviceId);
+  const entry = cache[key];
+  if (!entry) return null;
+  if (maxAgeMs !== null && (Date.now() - (entry.ts || 0)) > maxAgeMs) return null;
+  return entry.data;
+};
+
+const setCachedEntry = (deviceId, key, data) => {
+  const cache = loadDeviceCache(deviceId);
+  cache[key] = { data, ts: Date.now() };
+  saveDeviceCache(deviceId, cache);
+};
+
+const invalidateDeviceCache = (deviceId, prefixes = null) => {
+  const cache = loadDeviceCache(deviceId);
+  if (!prefixes || !prefixes.length) {
+    Object.keys(cache).forEach((k) => delete cache[k]);
+  } else {
+    Object.keys(cache).forEach((k) => {
+      if (prefixes.some((p) => k.startsWith(p))) delete cache[k];
+    });
+  }
+  saveDeviceCache(deviceId, cache);
+};
+
 app.post('/api/device_info', deviceIdRequired, async (req, res) => {
   try {
     const { deviceId } = req;
+    const forceRefresh = req.query.refresh === '1';
+    if (!forceRefresh) {
+      const cached = getCachedEntry(deviceId, 'device_info', DEVICE_INFO_TTL_MS);
+      if (cached) return res.json(cached);
+    }
+
     const [brand, model, androidVer, storageInfo, batteryInfo] = await Promise.all([
       getDeviceProp(deviceId, 'ro.product.brand', ''),
       getDeviceProp(deviceId, 'ro.product.model', deviceId),
@@ -474,7 +566,7 @@ app.post('/api/device_info', deviceIdRequired, async (req, res) => {
       ? model
       : `${brand.charAt(0).toUpperCase() + brand.slice(1)} ${model}`;
 
-    res.json({
+    const payload = {
       serial: deviceId,
       cover_img: `/screenshot/${deviceId}`,
       phone_name: displayName,
@@ -486,7 +578,9 @@ app.post('/api/device_info', deviceIdRequired, async (req, res) => {
       storage_avail_size: storageInfo.available,
       battery_use: batteryInfo.level,
       battery_charging: batteryInfo.charging
-    });
+    };
+    setCachedEntry(deviceId, 'device_info', payload);
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -535,7 +629,13 @@ app.post('/api/storagedir', (req, res) => {
 
 app.get('/api/get_images', deviceIdRequired, async (req, res) => {
   try {
-    res.json(await getMediaList(req.deviceId, 'image'));
+    if (req.query.refresh !== '1') {
+      const cached = getCachedEntry(req.deviceId, 'media:image');
+      if (cached) return res.json(cached);
+    }
+    const data = await getMediaList(req.deviceId, 'image');
+    setCachedEntry(req.deviceId, 'media:image', data);
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -543,7 +643,13 @@ app.get('/api/get_images', deviceIdRequired, async (req, res) => {
 
 app.get('/api/get_videos', deviceIdRequired, async (req, res) => {
   try {
-    res.json(await getMediaList(req.deviceId, 'video'));
+    if (req.query.refresh !== '1') {
+      const cached = getCachedEntry(req.deviceId, 'media:video');
+      if (cached) return res.json(cached);
+    }
+    const data = await getMediaList(req.deviceId, 'video');
+    setCachedEntry(req.deviceId, 'media:video', data);
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -551,7 +657,13 @@ app.get('/api/get_videos', deviceIdRequired, async (req, res) => {
 
 app.get('/api/get_audios', deviceIdRequired, async (req, res) => {
   try {
-    res.json(await getMediaList(req.deviceId, 'audio'));
+    if (req.query.refresh !== '1') {
+      const cached = getCachedEntry(req.deviceId, 'media:audio');
+      if (cached) return res.json(cached);
+    }
+    const data = await getMediaList(req.deviceId, 'audio');
+    setCachedEntry(req.deviceId, 'media:audio', data);
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -562,6 +674,12 @@ app.get('/api/get_documents', deviceIdRequired, async (req, res) => {
   const allowedExts = DOCUMENT_EXTENSIONS[docType];
   if (!allowedExts) return res.status(400).json({ error: 'Invalid document type' });
 
+  const cacheKey = `doc:${docType}`;
+  if (req.query.refresh !== '1') {
+    const cached = getCachedEntry(req.deviceId, cacheKey);
+    if (cached) return res.json(cached);
+  }
+
   try {
     const { stdout } = await runAdbCommand(
       ['shell', 'content', 'query', '--uri', MEDIA_URIS.file, '--projection', MEDIA_PROJECTIONS.file],
@@ -569,7 +687,9 @@ app.get('/api/get_documents', deviceIdRequired, async (req, res) => {
     );
     const allFiles = parseAdbOutput(stdout, 'file');
     const filtered = allFiles.filter((item) => allowedExts.has(path.extname(item._display_name).toLowerCase()));
-    res.json(filtered);
+    const data = await fillMissingSizes(req.deviceId, filtered);
+    setCachedEntry(req.deviceId, cacheKey, data);
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -580,9 +700,17 @@ app.get('/api/get_files', deviceIdRequired, async (req, res) => {
   if (!pathParam.startsWith('/')) pathParam = '/' + pathParam;
   if (!pathParam.endsWith('/')) pathParam += '/';
 
+  const cacheKey = `files:${pathParam}`;
+  if (req.query.refresh !== '1') {
+    const cached = getCachedEntry(req.deviceId, cacheKey);
+    if (cached) return res.json(cached);
+  }
+
   try {
     const { stdout } = await runAdbCommand(['shell', `ls -lh ${quotePosix(pathParam)}`], req.deviceId);
-    res.json(parseLsOutput(stdout, pathParam));
+    const data = parseLsOutput(stdout, pathParam);
+    setCachedEntry(req.deviceId, cacheKey, data);
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: 'ADB命令执行失败', details: err.message });
   }
@@ -599,6 +727,7 @@ app.post('/api/mkdir', deviceIdRequired, async (req, res) => {
   const newDir = parentPath + folderName;
   try {
     await runAdbCommand(['shell', `mkdir -p ${quotePosix(newDir)}`], req.deviceId);
+    invalidateDeviceCache(req.deviceId, [`files:${parentPath}`]);
     res.json({ message: '文件夹创建成功', path: newDir });
   } catch (err) {
     res.status(500).json({ error: '创建文件夹失败', details: err.message });
@@ -613,6 +742,7 @@ const handleDelete = async (req, res) => {
   try {
     await runAdbCommand(['shell', `rm -rf ${quotePosix(target)}`], req.deviceId);
     invalidateLocalCache(req.deviceId, target);
+    invalidateDeviceCache(req.deviceId, ['media:', 'doc:', 'files:', 'device_info']);
     await triggerMediaScan(req.deviceId, target);
     res.json({ success: true, message: '删除成功' });
   } catch (err) {
@@ -646,6 +776,9 @@ app.post('/api/batch_delete', deviceIdRequired, async (req, res) => {
       failed.push({ path: target, error: err.message });
     }
   }
+  if (deletedCount > 0) {
+    invalidateDeviceCache(req.deviceId, ['media:', 'doc:', 'files:', 'device_info']);
+  }
   res.json({ success: failed.length === 0, deleted_count: deletedCount, failed });
 });
 
@@ -664,6 +797,7 @@ const handleRename = async (req, res) => {
   try {
     await runAdbCommand(['shell', `mv ${quotePosix(oldPath)} ${quotePosix(newPath)}`], req.deviceId);
     invalidateLocalCache(req.deviceId, oldPath);
+    invalidateDeviceCache(req.deviceId, ['media:', 'doc:', 'files:']);
     await triggerMediaScan(req.deviceId, oldPath);
     await triggerMediaScan(req.deviceId, newPath);
     res.json({ success: true, message: '重命名成功', new_path: newPath });
@@ -675,10 +809,32 @@ const handleRename = async (req, res) => {
 app.get('/api/rename_file', deviceIdRequired, handleRename);
 app.post('/api/rename_file', deviceIdRequired, handleRename);
 
+app.post('/api/check_exists', deviceIdRequired, async (req, res) => {
+  const paths = (req.body && req.body.paths) || [];
+  if (!Array.isArray(paths) || !paths.length) return res.json({ existing: [] });
+
+  const existing = [];
+  const batchSize = 80;
+  for (let i = 0; i < paths.length; i += batchSize) {
+    const chunk = paths.slice(i, i + batchSize).filter((p) => typeof p === 'string' && p.startsWith('/'));
+    if (!chunk.length) continue;
+    const checks = chunk.map((p) => `[ -e ${quotePosix(p)} ] && printf '%s\\n' ${quotePosix(p)}`).join(' ; ');
+    try {
+      const { stdout } = await runAdbCommand(['shell', checks], req.deviceId, 30000);
+      for (const line of stdout.split('\n')) {
+        const trimmed = line.trim();
+        if (trimmed) existing.push(trimmed);
+      }
+    } catch (_) {}
+  }
+  res.json({ existing });
+});
+
 app.post('/api/upload', deviceIdRequired, async (req, res) => {
   const category = req.query.category || 'other';
   const targetDir = ((req.query.target_dir || (req.body && req.body.target_dir)) || '').trim();
   const relativePath = ((req.query.relative_path || (req.body && req.body.relative_path)) || '').trim();
+  const skipExisting = (req.query.skip_existing ?? '1') === '1';
 
   if (!req.files || !req.files.file || !req.files.file.name) {
     return res.status(400).json({ error: 'Missing file' });
@@ -690,21 +846,31 @@ app.post('/api/upload', deviceIdRequired, async (req, res) => {
   const relSubpath = relParts.length ? relParts.join('/') : safeName;
   const relSubdir = relParts.length > 1 ? relParts.slice(0, -1).join('/') : '';
 
-  const tempDir = path.join(UPLOADS_DIR, sanitizeFilename(category));
-  ensureDirectory(tempDir);
-  const localPath = path.join(tempDir, `${hashKey(relSubpath)}_${sanitizeFilename(safeName)}`);
-
   const basePhoneDir = (targetDir && targetDir.startsWith('/'))
     ? `${targetDir.replace(/\/+$/, '')}/`
     : `/sdcard/PC/${sanitizeFilename(category)}/`;
   const phoneDir = relSubdir ? `${basePhoneDir}${relSubdir}/` : basePhoneDir;
   const phonePath = `${basePhoneDir}${relSubpath}`;
 
+  if (skipExisting) {
+    try {
+      const { stdout } = await runAdbCommand(['shell', `[ -e ${quotePosix(phonePath)} ] && echo EXISTS`], req.deviceId, 15000);
+      if (stdout.includes('EXISTS')) {
+        return res.json({ success: true, skipped: true, message: 'File already exists, skipped', filename: safeName, phonedir: phoneDir, phone_path: phonePath });
+      }
+    } catch (_) {}
+  }
+
+  const tempDir = path.join(UPLOADS_DIR, sanitizeFilename(category));
+  ensureDirectory(tempDir);
+  const localPath = path.join(tempDir, `${hashKey(relSubpath)}_${sanitizeFilename(safeName)}`);
+
   try {
     await file.mv(localPath);
     await runAdbCommand(['shell', `mkdir -p ${quotePosix(phoneDir)}`], req.deviceId);
     await runAdbCommand(['push', path.resolve(localPath), phonePath], req.deviceId);
     await triggerMediaScan(req.deviceId, phonePath);
+    invalidateDeviceCache(req.deviceId, ['media:', 'doc:', 'files:', 'device_info']);
     res.json({ success: true, message: 'Uploaded successfully', filename: safeName, phonedir: phoneDir, phone_path: phonePath });
   } catch (err) {
     logger.error(`Upload error: ${err.message}`);
@@ -714,6 +880,53 @@ app.post('/api/upload', deviceIdRequired, async (req, res) => {
       try { fs.unlinkSync(localPath); } catch (_) {}
     }
   }
+});
+
+app.post('/api/copy_move', deviceIdRequired, async (req, res) => {
+  const { paths = [], target_dir = '', mode = 'move' } = req.body || {};
+  if (!Array.isArray(paths) || !paths.length || !target_dir.startsWith('/')) {
+    return res.status(400).json({ error: 'Invalid paths or target_dir' });
+  }
+  if (mode !== 'move' && mode !== 'copy') {
+    return res.status(400).json({ error: 'Invalid mode' });
+  }
+
+  const destDir = target_dir.replace(/\/+$/, '') + '/';
+  try {
+    await runAdbCommand(['shell', `mkdir -p ${quotePosix(destDir)}`], req.deviceId);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+
+  const succeeded = [];
+  const failed = [];
+  for (const src of paths) {
+    if (!validateRemotePath(src)) {
+      failed.push({ path: src, error: '受保护路径' });
+      continue;
+    }
+    const name = path.posix.basename(src.replace(/\/+$/, ''));
+    const dest = destDir + name;
+    if (src.replace(/\/+$/, '') === dest.replace(/\/+$/, '')) continue;
+    try {
+      const cmd = mode === 'move'
+        ? `mv ${quotePosix(src)} ${quotePosix(dest)}`
+        : `cp -r ${quotePosix(src)} ${quotePosix(dest)}`;
+      await runAdbCommand(['shell', cmd], req.deviceId);
+      if (mode === 'move') {
+        invalidateLocalCache(req.deviceId, src);
+        await triggerMediaScan(req.deviceId, src);
+      }
+      await triggerMediaScan(req.deviceId, dest);
+      succeeded.push(dest);
+    } catch (err) {
+      failed.push({ path: src, error: err.message });
+    }
+  }
+  if (succeeded.length > 0) {
+    invalidateDeviceCache(req.deviceId, ['media:', 'doc:', 'files:']);
+  }
+  res.json({ success: failed.length === 0, count: succeeded.length, failed });
 });
 
 // =================== 文件下载 / 预览 / 缩略图 API ===================

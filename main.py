@@ -1,5 +1,6 @@
 # main.py - Android File Manager (Flask Backend)
 import hashlib
+import json
 import logging
 import mimetypes
 import os
@@ -8,7 +9,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import urllib.parse
+import zipfile
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
@@ -66,6 +71,73 @@ app = Flask(
     static_folder=os.path.join(RESOURCE_DIR, 'static')
 )
 app.config['JSON_AS_ASCII'] = False
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+
+# =================== 服务端列表与设备信息缓存 ===================
+_CACHE_LOCK = threading.Lock()
+_INDEX_CACHE = {}  # {device_id: {cache_key: {'data': ..., 'ts': float}}}
+_DEVICE_INFO_TTL = 15.0  # 秒
+
+
+def _disk_cache_path(device_id: str) -> str:
+    safe_dev = sanitize_filename(device_id)
+    dev_dir = os.path.join(STORAGE_DIR, safe_dev)
+    ensure_directory(dev_dir)
+    return os.path.join(dev_dir, '.index_cache.json')
+
+
+def _load_device_cache(device_id: str) -> dict:
+    if device_id in _INDEX_CACHE:
+        return _INDEX_CACHE[device_id]
+    path = _disk_cache_path(device_id)
+    loaded = {}
+    if os.path.exists(path):
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                loaded = json.load(f) or {}
+        except Exception:
+            loaded = {}
+    _INDEX_CACHE[device_id] = loaded
+    return loaded
+
+
+def _save_device_cache(device_id: str, cache_dict: dict):
+    path = _disk_cache_path(device_id)
+    try:
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(cache_dict, f, ensure_ascii=False)
+    except Exception as e:
+        logger.debug(f"保存索引缓存失败: {e}")
+
+
+def get_cached_entry(device_id: str, key: str, max_age: float = None):
+    with _CACHE_LOCK:
+        cache = _load_device_cache(device_id)
+        entry = cache.get(key)
+        if not entry:
+            return None
+        if max_age is not None and (time.time() - entry.get('ts', 0)) > max_age:
+            return None
+        return entry.get('data')
+
+
+def set_cached_entry(device_id: str, key: str, data):
+    with _CACHE_LOCK:
+        cache = _load_device_cache(device_id)
+        cache[key] = {'data': data, 'ts': time.time()}
+        _save_device_cache(device_id, cache)
+
+
+def invalidate_device_cache(device_id: str, prefixes=None):
+    with _CACHE_LOCK:
+        cache = _load_device_cache(device_id)
+        if not prefixes:
+            cache.clear()
+        else:
+            keys_to_del = [k for k in cache.keys() if any(k.startswith(p) for p in prefixes)]
+            for k in keys_to_del:
+                del cache[k]
+        _save_device_cache(device_id, cache)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -385,6 +457,41 @@ def parse_ls_output(ls_text: str, dir_path: str):
     return result
 
 
+def fill_missing_sizes(device_id: str, items: list):
+    """当 MediaStore 返回 _size=NULL/0 时，批量通过 stat 获取真实文件大小"""
+    zero_items = [it for it in items if not it.get('_size') and it.get('_data')]
+    if not zero_items:
+        return items
+
+    size_map = {}
+    batch_size = 60
+    for i in range(0, len(zero_items), batch_size):
+        chunk = zero_items[i:i + batch_size]
+        quoted = ' '.join(quote_posix(it['_data']) for it in chunk)
+        try:
+            res = run_adb_command(
+                ['shell', f"stat -c '%s|%n' {quoted} 2>/dev/null || true"],
+                device_id,
+                timeout=15,
+                check=False
+            )
+            for line in (res.stdout or '').splitlines():
+                if '|' in line:
+                    s_str, p_str = line.split('|', 1)
+                    try:
+                        size_map[p_str.strip()] = int(s_str.strip())
+                    except ValueError:
+                        pass
+        except Exception:
+            pass
+
+    for it in zero_items:
+        real_size = size_map.get(it['_data'])
+        if real_size:
+            it['_size'] = real_size
+    return items
+
+
 def get_media_list(device_id: str, media_type: str):
     if media_type not in MEDIA_URIS:
         raise ValueError(f"不支持的媒体类型: {media_type}")
@@ -394,7 +501,8 @@ def get_media_list(device_id: str, media_type: str):
         '--projection', MEDIA_PROJECTIONS[media_type]
     ]
     result = run_adb_command(adb_command, device_id)
-    return parse_adb_output(result.stdout, media_type)
+    items = parse_adb_output(result.stdout, media_type)
+    return fill_missing_sizes(device_id, items)
 
 
 # =================== 页面路由 ===================
@@ -501,6 +609,12 @@ def get_battery_info(device_id: str):
 @device_id_required
 @handle_api_errors
 def get_device_info(device_id):
+    force_refresh = request.args.get('refresh', '0') == '1'
+    if not force_refresh:
+        cached = get_cached_entry(device_id, 'device_info', max_age=_DEVICE_INFO_TTL)
+        if cached is not None:
+            return jsonify(cached)
+
     brand = get_device_prop(device_id, 'ro.product.brand', '')
     model = get_device_prop(device_id, 'ro.product.model', device_id)
     android_ver = get_device_prop(device_id, 'ro.build.version.release', '')
@@ -509,7 +623,7 @@ def get_device_info(device_id):
     storage_info = get_storage_info(device_id)
     battery_info = get_battery_info(device_id)
 
-    return jsonify({
+    payload = {
         'serial': device_id,
         'cover_img': f'/screenshot/{device_id}',
         'phone_name': display_name,
@@ -521,7 +635,9 @@ def get_device_info(device_id):
         'storage_avail_size': storage_info['available'],
         'battery_use': battery_info['level'],
         'battery_charging': battery_info['charging']
-    })
+    }
+    set_cached_entry(device_id, 'device_info', payload)
+    return jsonify(payload)
 
 
 @app.route('/screenshot/<device_id>')
@@ -565,21 +681,42 @@ def storage_dir_endpoint():
 @device_id_required
 @handle_api_errors
 def get_images(device_id):
-    return jsonify(get_media_list(device_id, 'image'))
+    force_refresh = request.args.get('refresh', '0') == '1'
+    if not force_refresh:
+        cached = get_cached_entry(device_id, 'media:image')
+        if cached is not None:
+            return jsonify(cached)
+    data = get_media_list(device_id, 'image')
+    set_cached_entry(device_id, 'media:image', data)
+    return jsonify(data)
 
 
 @app.route('/api/get_videos', methods=['GET'])
 @device_id_required
 @handle_api_errors
 def get_videos(device_id):
-    return jsonify(get_media_list(device_id, 'video'))
+    force_refresh = request.args.get('refresh', '0') == '1'
+    if not force_refresh:
+        cached = get_cached_entry(device_id, 'media:video')
+        if cached is not None:
+            return jsonify(cached)
+    data = get_media_list(device_id, 'video')
+    set_cached_entry(device_id, 'media:video', data)
+    return jsonify(data)
 
 
 @app.route('/api/get_audios', methods=['GET'])
 @device_id_required
 @handle_api_errors
 def get_audios(device_id):
-    return jsonify(get_media_list(device_id, 'audio'))
+    force_refresh = request.args.get('refresh', '0') == '1'
+    if not force_refresh:
+        cached = get_cached_entry(device_id, 'media:audio')
+        if cached is not None:
+            return jsonify(cached)
+    data = get_media_list(device_id, 'audio')
+    set_cached_entry(device_id, 'media:audio', data)
+    return jsonify(data)
 
 
 @app.route('/api/get_documents', methods=['GET'])
@@ -589,6 +726,13 @@ def get_documents(device_id):
     document_type = request.args.get('document_type', 'document')
     if document_type not in DOCUMENT_EXTENSIONS:
         return jsonify({'error': 'Invalid document type'}), 400
+
+    force_refresh = request.args.get('refresh', '0') == '1'
+    cache_key = f'doc:{document_type}'
+    if not force_refresh:
+        cached = get_cached_entry(device_id, cache_key)
+        if cached is not None:
+            return jsonify(cached)
 
     allowed_exts = DOCUMENT_EXTENSIONS[document_type]
     adb_command = [
@@ -602,7 +746,9 @@ def get_documents(device_id):
         item for item in all_files
         if os.path.splitext(item['_display_name'])[1].lower() in allowed_exts
     ]
-    return jsonify(filtered)
+    data = fill_missing_sizes(device_id, filtered)
+    set_cached_entry(device_id, cache_key, data)
+    return jsonify(data)
 
 
 @app.route('/api/get_files', methods=['GET'])
@@ -613,9 +759,18 @@ def get_files(device_id):
     if not path.startswith('/'):
         path = '/' + path
     path = path.rstrip('/') + '/'
+
+    force_refresh = request.args.get('refresh', '0') == '1'
+    cache_key = f'files:{path}'
+    if not force_refresh:
+        cached = get_cached_entry(device_id, cache_key)
+        if cached is not None:
+            return jsonify(cached)
+
     adb_command = ['shell', f"ls -lh {quote_posix(path)}"]
     result = run_adb_command(adb_command, device_id)
     files_data = parse_ls_output(result.stdout, dir_path=path)
+    set_cached_entry(device_id, cache_key, files_data)
     return jsonify(files_data)
 
 
@@ -634,6 +789,7 @@ def create_directory(device_id):
 
     new_dir = parent_path + folder_name
     run_adb_command(['shell', f"mkdir -p {quote_posix(new_dir)}"], device_id)
+    invalidate_device_cache(device_id, [f'files:{parent_path}'])
     return jsonify({'message': '文件夹创建成功', 'path': new_dir})
 
 
@@ -651,6 +807,7 @@ def delete_file_endpoint(device_id):
     logger.info(f"删除文件/目录: {target} (设备: {device_id})")
     run_adb_command(['shell', f"rm -rf {quote_posix(target)}"], device_id)
     invalidate_local_cache(device_id, target)
+    invalidate_device_cache(device_id, ['media:', 'doc:', 'files:', 'device_info'])
     trigger_media_scan(device_id, target)
     return jsonify({'success': True, 'message': '删除成功'})
 
@@ -678,6 +835,8 @@ def batch_delete_endpoint(device_id):
         except Exception as e:
             failed.append({'path': target, 'error': str(e)})
 
+    if deleted:
+        invalidate_device_cache(device_id, ['media:', 'doc:', 'files:', 'device_info'])
     return jsonify({
         'success': len(failed) == 0,
         'deleted_count': len(deleted),
@@ -706,9 +865,37 @@ def rename_file_endpoint(device_id):
     logger.info(f"重命名: {old_path} -> {new_path} (设备: {device_id})")
     run_adb_command(['shell', f"mv {quote_posix(old_path)} {quote_posix(new_path)}"], device_id)
     invalidate_local_cache(device_id, old_path)
+    invalidate_device_cache(device_id, ['media:', 'doc:', 'files:'])
     trigger_media_scan(device_id, old_path)
     trigger_media_scan(device_id, new_path)
     return jsonify({'success': True, 'message': '重命名成功', 'new_path': new_path})
+
+
+@app.route('/api/check_exists', methods=['POST'])
+@device_id_required
+@handle_api_errors
+def check_exists(device_id):
+    """批量检查设备上哪些路径已存在"""
+    data = request.get_json(silent=True) or {}
+    paths = data.get('paths') or []
+    if not isinstance(paths, list) or not paths:
+        return jsonify({'existing': []})
+
+    existing = []
+    # 分批在单次 adb shell 中检查，避免命令行过长
+    batch_size = 80
+    for i in range(0, len(paths), batch_size):
+        chunk = [p for p in paths[i:i + batch_size] if isinstance(p, str) and p.startswith('/')]
+        if not chunk:
+            continue
+        checks = ' ; '.join(f"[ -e {quote_posix(p)} ] && printf '%s\\n' {quote_posix(p)}" for p in chunk)
+        res = run_adb_command(['shell', checks], device_id, timeout=30, check=False)
+        for line in (res.stdout or '').splitlines():
+            line = line.strip()
+            if line:
+                existing.append(line)
+
+    return jsonify({'existing': existing})
 
 
 @app.route('/api/upload', methods=['POST'])
@@ -718,6 +905,8 @@ def upload_file(device_id):
     category = request.args.get('category', 'other')
     target_dir = (request.args.get('target_dir') or request.form.get('target_dir') or '').strip()
     relative_path = (request.args.get('relative_path') or request.form.get('relative_path') or '').strip()
+    skip_scan = request.args.get('skip_scan', '0') == '1'
+    skip_existing = request.args.get('skip_existing', '1') == '1'
 
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400
@@ -732,11 +921,6 @@ def upload_file(device_id):
     rel_subpath = '/'.join(rel_parts) if rel_parts else safe_name
     rel_subdir = '/'.join(rel_parts[:-1]) if len(rel_parts) > 1 else ''
 
-    temp_dir = os.path.join(UPLOADS_DIR, sanitize_filename(category))
-    ensure_directory(temp_dir)
-    local_path = os.path.join(temp_dir, f"{hash_key(rel_subpath)}_{sanitize_filename(safe_name)}")
-    file.save(local_path)
-
     if target_dir and target_dir.startswith('/'):
         base_phone_dir = target_dir.rstrip('/') + '/'
     else:
@@ -745,10 +929,38 @@ def upload_file(device_id):
     phone_dir = f"{base_phone_dir}{rel_subdir}/" if rel_subdir else base_phone_dir
     phone_path = f"{base_phone_dir}{rel_subpath}"
 
+    if skip_existing:
+        chk = run_adb_command(['shell', f"[ -e {quote_posix(phone_path)} ] && echo EXISTS"], device_id, timeout=15, check=False)
+        if 'EXISTS' in (chk.stdout or ''):
+            return jsonify({
+                'success': True,
+                'skipped': True,
+                'message': 'File already exists, skipped',
+                'filename': safe_name,
+                'phonedir': phone_dir,
+                'phone_path': phone_path
+            })
+
+    temp_dir = os.path.join(UPLOADS_DIR, sanitize_filename(category))
+    ensure_directory(temp_dir)
+    local_path = os.path.join(temp_dir, f"{hash_key(rel_subpath)}_{sanitize_filename(safe_name)}")
+    file.save(local_path)
+
     try:
-        run_adb_command(['shell', f"mkdir -p {quote_posix(phone_dir)}"], device_id)
-        run_adb_command(['push', os.path.abspath(local_path), phone_path], device_id)
-        trigger_media_scan(device_id, phone_path)
+        for attempt in range(2):
+            try:
+                run_adb_command(['shell', f"mkdir -p {quote_posix(phone_dir)}"], device_id)
+                run_adb_command(['push', os.path.abspath(local_path), phone_path], device_id)
+                break
+            except RuntimeError as err:
+                if attempt == 0 and ('5037' in str(err) or 'daemon' in str(err).lower()):
+                    logger.warning('检测到 ADB daemon 异常，尝试重启后重试上传: %s', safe_name)
+                    run_adb_command(['start-server'], timeout=15, check=False)
+                    continue
+                raise
+        if not skip_scan:
+            trigger_media_scan(device_id, phone_path)
+        invalidate_device_cache(device_id, ['media:', 'doc:', 'files:', 'device_info'])
     finally:
         if os.path.exists(local_path):
             try:
@@ -763,6 +975,112 @@ def upload_file(device_id):
         'phonedir': phone_dir,
         'phone_path': phone_path
     })
+
+
+@app.route('/api/copy_move', methods=['POST'])
+@device_id_required
+@handle_api_errors
+def copy_move_files(device_id):
+    """在设备上复制或移动文件/文件夹"""
+    data = request.get_json(silent=True) or {}
+    paths = data.get('paths') or []
+    target_dir = (data.get('target_dir') or '').strip()
+    mode = data.get('mode', 'move')  # 'move' or 'copy'
+
+    if not paths or not target_dir or not target_dir.startswith('/'):
+        return jsonify({'error': 'Invalid paths or target_dir'}), 400
+    if mode not in ('move', 'copy'):
+        return jsonify({'error': 'Invalid mode'}), 400
+
+    dest_dir = target_dir.rstrip('/') + '/'
+    run_adb_command(['shell', f"mkdir -p {quote_posix(dest_dir)}"], device_id)
+
+    succeeded = []
+    failed = []
+    for src in paths:
+        if not validate_remote_path(src):
+            failed.append({'path': src, 'error': '受保护路径'})
+            continue
+        name = src.rstrip('/').rsplit('/', 1)[-1]
+        dest = dest_dir + name
+        if src.rstrip('/') == dest.rstrip('/'):
+            continue
+        try:
+            cmd = f"mv {quote_posix(src)} {quote_posix(dest)}" if mode == 'move' else f"cp -r {quote_posix(src)} {quote_posix(dest)}"
+            run_adb_command(['shell', cmd], device_id)
+            if mode == 'move':
+                invalidate_local_cache(device_id, src)
+                trigger_media_scan(device_id, src)
+            trigger_media_scan(device_id, dest)
+            succeeded.append(dest)
+        except Exception as e:
+            failed.append({'path': src, 'error': str(e)})
+
+    if succeeded:
+        invalidate_device_cache(device_id, ['media:', 'doc:', 'files:'])
+    return jsonify({
+        'success': len(failed) == 0,
+        'count': len(succeeded),
+        'failed': failed
+    })
+
+
+@app.route('/api/batch_zip', methods=['POST'])
+@device_id_required
+@handle_api_errors
+def batch_zip_download(device_id):
+    """将选中的多个文件打包为 ZIP 下载"""
+    data = request.get_json(silent=True) or {}
+    items = data.get('items') or []
+    if not isinstance(items, list) or not items:
+        return jsonify({'error': 'No files selected'}), 400
+
+    tmp_zip = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+    tmp_zip_path = tmp_zip.name
+    tmp_zip.close()
+
+    try:
+        used_names = set()
+        with zipfile.ZipFile(tmp_zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for item in items:
+                file_path = item.get('file_path')
+                file_name = item.get('file_name') or (file_path.rsplit('/', 1)[-1] if file_path else '')
+                category = item.get('category', 'files')
+                if not file_path or not file_name:
+                    continue
+                local_file, _ = download_or_get_local(device_id, category, file_path, file_name)
+                if local_file and os.path.isfile(local_file):
+                    arcname = file_name
+                    if arcname in used_names:
+                        stem, ext = os.path.splitext(file_name)
+                        idx = 2
+                        while f"{stem}_{idx}{ext}" in used_names:
+                            idx += 1
+                        arcname = f"{stem}_{idx}{ext}"
+                    used_names.add(arcname)
+                    zf.write(local_file, arcname=arcname)
+
+        resp = send_file(
+            tmp_zip_path,
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name=f"AndroidFiles_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        )
+        @resp.call_on_close
+        def _cleanup():
+            try:
+                if os.path.exists(tmp_zip_path):
+                    os.remove(tmp_zip_path)
+            except OSError:
+                pass
+        return resp
+    except Exception:
+        if os.path.exists(tmp_zip_path):
+            try:
+                os.remove(tmp_zip_path)
+            except OSError:
+                pass
+        raise
 
 
 # =================== 文件下载 / 预览 / 缩略图 API ===================
